@@ -25,6 +25,7 @@ env:
   FLUTTER_VERSION: 3.47.7
   NODE_VERSION: 24.22.3
   TZ: Asia/Shanghai
+  DSH_MAVEN_MIRRORS: 0 # Use official Maven/Gradle repos directly on GitHub US runners instead of Aliyun mirrors.
   GRADLE_OPTS: -Xmx2560m -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=2
 
 jobs:
@@ -93,7 +94,7 @@ jobs:
       - name: Analyze Dart and Flutter packages
         run: |
           set -euo pipefail
-          (cd packages/dsh_client && PUB_HOSTED_URL=https://pub.flutter-io.cn dart pub get --enforce-lockfile && dart analyze)
+          (cd packages/dsh_client && dart pub get --enforce-lockfile && dart analyze)
           (cd app && flutter pub get --enforce-lockfile && flutter analyze --no-pub)
 
       - name: Materialize fork signing key (optional)
