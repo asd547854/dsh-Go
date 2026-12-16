@@ -51,6 +51,7 @@ const _standing = {
   'model.changed',
   'mode.changed',
   'effort.changed',
+  'serviceTier.changed',
   'context.capacity',
   'context.usage',
   'todo.write',

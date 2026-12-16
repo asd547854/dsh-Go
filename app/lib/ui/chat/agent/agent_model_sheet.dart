@@ -43,10 +43,23 @@ import '../model_sheet.dart' show ComposerFootPill, ModelCardGrid, effortLabel;
 /// release date: `anthropic/claude-sonnet-4-5-20250929` → `claude-sonnet-4-5`.
 String? agentShortModel(String? id) => id?.split('/').last.replaceFirst(RegExp(r'-\d{8}$'), '');
 
-/// What the model capsules say ([agentChatControlsProvider]): the model and
-/// the depth; 「默认模型」 where the agent picks it itself (a new chat that
+/// Human-readable label for a Codex processing speed tier id.
+String serviceTierLabel(String id, [String? fallback]) => switch (id) {
+  'fast' => 'Fast',
+  'ultrafast' => 'Ultra Fast',
+  _ => fallback ?? id,
+};
+
+String? _shortSpeedLabel(String? id) => switch (id) {
+  'fast' => 'Fast',
+  'ultrafast' => 'Ultra',
+  _ => null,
+};
+
+/// What the model capsules say ([agentChatControlsProvider]): the model,
+/// depth and speed tier; 「默认模型」 where the agent picks it itself (a new chat that
 /// leaves it to the agent or knows none yet, an agent that names none).
-({String name, String? effort}) _modelLabel(L10n l10n, AgentChatView view) {
+({String name, String? effort, String? speed}) _modelLabel(L10n l10n, AgentChatView view) {
   final caps = view.capabilities;
   final model = view.model;
   final name =
@@ -57,7 +70,7 @@ String? agentShortModel(String? id) => id?.split('/').last.replaceFirst(RegExp(r
     final id? => effortLabel(id, caps.efforts.where((o) => o.id == id).firstOrNull?.label),
     null => null,
   };
-  return (name: name, effort: effort);
+  return (name: name, effort: effort, speed: _shortSpeedLabel(view.serviceTier));
 }
 
 /// The header's right capsule: 「Opus 4.5 · 高 ⌄」, the glass, type and
@@ -68,7 +81,8 @@ class AgentModelChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final (name: label, :effort) = _modelLabel(l10n, ref.watch(agentChatControlsProvider).view);
+    final (name: label, :effort, :speed) = _modelLabel(l10n, ref.watch(agentChatControlsProvider).view);
+    final badge = [if (effort != null) effort, if (speed != null) speed].join(' · ');
     final theme = Theme.of(context);
     final em = MediaQuery.textScalerOf(context).scale(13);
     void open() => unawaited(showAgentModelSheet(context));
@@ -82,6 +96,7 @@ class AgentModelChip extends ConsumerWidget {
         label: [
           l10n.viewModelLabel(label),
           if (effort != null) l10n.viewModelEffortLabel(effort),
+          if (speed != null) speed,
         ].join(l10n.viewListSeparator),
         button: true,
         onTap: open,
@@ -105,15 +120,15 @@ class AgentModelChip extends ConsumerWidget {
                       layoutBuilder: (current, previous) =>
                           Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
                       child: ConstrainedBox(
-                        key: ValueKey('$label\u0000$effort'),
+                        key: ValueKey('$label\u0000$badge'),
                         constraints: BoxConstraints(maxWidth: em * 10),
                         child: Text.rich(
                           TextSpan(
                             children: [
                               TextSpan(text: label),
-                              if (effort != null)
+                              if (badge.isNotEmpty)
                                 TextSpan(
-                                  text: ' · $effort',
+                                  text: ' · $badge',
                                   style: TextStyle(
                                     color: theme.colorScheme.onSurfaceVariant,
                                     fontWeight: FontWeight.w400,
@@ -157,6 +172,9 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
   /// Picked here and not yet applied; `(null,)` is the agent's default.
   (String?,)? _effort;
 
+  /// Picked speed mode here and not yet applied; `(null,)` is standard.
+  (String?,)? _serviceTier;
+
   /// Closes the sheet once the depth's thumb has landed.
   Timer? _close;
 
@@ -184,6 +202,13 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
     if (mounted) setState(() => _effort = null);
   }
 
+  Future<void> _pickServiceTier(String? serviceTier) async {
+    Feel.tick();
+    setState(() => _serviceTier = (serviceTier,));
+    await pickAgentServiceTier(ref, serviceTier);
+    if (mounted) setState(() => _serviceTier = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -203,6 +228,8 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
     final model = _model ?? view.model;
     final efforts = caps.efforts;
     final effort = _effort == null ? view.effort : _effort!.$1;
+    final serviceTiers = caps.serviceTiers;
+    final serviceTier = _serviceTier == null ? view.serviceTier : _serviceTier!.$1;
     const inset = SheetTitleBar.inset;
 
     return SafeArea(
@@ -216,7 +243,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
             SheetTitleBar(l10n.viewModelSelect),
             // Nothing to pick from: no session of this agent seen yet, or one
             // that offers no choice.
-            if (unknown || (caps.models.isEmpty && efforts.isEmpty))
+            if (unknown || (caps.models.isEmpty && efforts.isEmpty && serviceTiers.isEmpty))
               Padding(
                 padding: const EdgeInsets.fromLTRB(inset, 4, inset, 4),
                 child: Text(
@@ -267,6 +294,22 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
                 ),
               ),
             ],
+            if (serviceTiers.isNotEmpty) ...[
+              if (models.isNotEmpty || efforts.isNotEmpty) const SizedBox(height: 16),
+              const SheetSectionLabel('速度模式'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: inset),
+                child: SegmentedPill<String?>(
+                  height: 40,
+                  segments: [
+                    PillSegment(null, l10n.commonDefault),
+                    for (final tier in serviceTiers) PillSegment(tier.id, serviceTierLabel(tier.id, tier.label)),
+                  ],
+                  selected: serviceTiers.any((t) => t.id == serviceTier) ? serviceTier : null,
+                  onChanged: (next) => unawaited(_pickServiceTier(next)),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             // As 「管理模型 ›」 under DSH's: the agent's settings, over the sheet.
             Center(
@@ -297,12 +340,14 @@ class AgentComposerModelPill extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final (:name, :effort) = _modelLabel(l10n, ref.watch(agentChatControlsProvider).view);
+    final (:name, :effort, :speed) = _modelLabel(l10n, ref.watch(agentChatControlsProvider).view);
+    final tail = [if (effort != null) effort, if (speed != null) speed].join(' · ');
     return ComposerFootPill(
-      label: effort == null ? name : '$name $effort',
+      label: tail.isEmpty ? name : '$name · $tail',
       semanticsLabel: [
         l10n.viewModelLabel(name),
         if (effort != null) l10n.viewModelEffortLabel(effort),
+        if (speed != null) speed,
       ].join(l10n.viewListSeparator),
       onTap: () {
         Composer.prepareFooterAction(context);

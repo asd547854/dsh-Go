@@ -232,6 +232,7 @@ class AgentTranscript {
   String? title;
   String? mode;
   String? effort;
+  String? serviceTier;
   String? cwd;
   String? backendVersion;
   List<({String content, String status})> todos = const [];
@@ -306,7 +307,7 @@ class AgentTranscript {
   void reset(List<JsonMap> events) {
     _clear();
     status = 'idle';
-    model = title = mode = effort = cwd = backendVersion = null;
+    model = title = mode = effort = serviceTier = cwd = backendVersion = null;
     contextUsed = contextMax = null;
     todos = const [];
     goal = null;
@@ -421,6 +422,8 @@ class AgentTranscript {
         model = asString(event['model']) ?? model;
       case 'effort.changed':
         effort = asString(event['effort']);
+      case 'serviceTier.changed':
+        serviceTier = asString(event['serviceTier']);
       case 'mode.changed':
         mode = asString(event['modeId']) ?? mode;
       case 'commands.changed':

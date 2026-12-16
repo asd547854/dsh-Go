@@ -668,6 +668,7 @@ export class AgentHub {
       },
       modes: capabilities.modes === undefined ? null : { current: capabilities.modes.current(), options: capabilities.modes.list() },
       effort: capabilities.effort === undefined ? null : { current: capabilities.effort.current() ?? null, levels: capabilities.effort.levels().map(levelOf) },
+      serviceTier: capabilities.serviceTier === undefined ? null : { current: capabilities.serviceTier.current() ?? null, levels: capabilities.serviceTier.levels().map(levelOf) },
       commands: await commandsOf(capabilities),
       auth: capabilities.auth === undefined ? null : { login: typeof capabilities.auth.login === 'function' },
     };
@@ -874,6 +875,10 @@ export class AgentHub {
 
   async setEffort(key, effort) {
     return this.#capability(key, 'effort', 'has no effort levels').set(effort);
+  }
+
+  async setServiceTier(key, serviceTier) {
+    return this.#capability(key, 'serviceTier', 'has no speed modes').set(serviceTier);
   }
 
   async compact(key) {

@@ -20984,6 +20984,10 @@ function modeIdOf(approvalPolicy, sandbox, sandboxAvailable) {
 // ../../../../dshtui/wt-agent-backends/src/backends/codex/prefs.ts
 var FILE5 = "prefs.json";
 var LAST_USED_LIMIT2 = 200;
+var CODEX_SERVICE_TIERS = /* @__PURE__ */ new Set(["fast", "ultrafast"]);
+function isCodexServiceTier(value) {
+  return typeof value === "string" && CODEX_SERVICE_TIERS.has(value);
+}
 function parse(parsed) {
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
   const record5 = parsed;
@@ -20997,6 +21001,7 @@ function parse(parsed) {
   return {
     ...typeof record5.model === "string" && record5.model !== "" ? { model: record5.model } : {},
     ...typeof record5.effort === "string" && record5.effort !== "" ? { effort: record5.effort } : {},
+    ...isCodexServiceTier(record5.serviceTier) ? { serviceTier: record5.serviceTier } : {},
     ...isCodexModeId(record5.mode) ? { mode: record5.mode } : {},
     ...typeof record5.plan === "boolean" ? { plan: record5.plan } : {},
     ...typeof record5.lastSession === "string" && record5.lastSession !== "" ? { lastSession: record5.lastSession } : {},
@@ -21006,7 +21011,7 @@ function parse(parsed) {
 }
 function patched2(current, patch) {
   const next = { ...current };
-  for (const key of ["model", "effort", "mode", "plan", "lastSession"]) {
+  for (const key of ["model", "effort", "serviceTier", "mode", "plan", "lastSession"]) {
     const value = patch[key];
     if (value === void 0) continue;
     if (value === null) delete next[key];
@@ -21042,6 +21047,7 @@ function resolveCodexStartOptions(prefs, config, sandboxAvailable, mcpServers) {
     ...mode !== void 0 ? { approvalPolicy: mode.approvalPolicy } : config !== void 0 && !nativeProfile && config.approval_policy == null ? { approvalPolicy: defaults.approvalPolicy } : {},
     ...mode !== void 0 ? { sandbox: mode.sandbox } : config !== void 0 && !nativeProfile && config.sandbox_mode == null ? { sandbox: defaults.sandbox } : {},
     ...prefs.model === void 0 ? {} : { model: prefs.model },
+    ...isCodexServiceTier(prefs.serviceTier) ? { serviceTier: prefs.serviceTier } : {},
     ...Object.keys(threadConfig).length === 0 ? {} : { config: threadConfig }
   };
 }
@@ -22681,7 +22687,20 @@ function createCodexControls(deps) {
     for (const mapped of mappedList) if (!options.some((option) => option.id === mapped.id)) options.push(mapped);
     return options;
   };
-  const currentRow = () => rows?.find((row) => row.model === settings.model || row.id === settings.model);
+  const stripChannelPrefix = (id) => typeof id === "string" && id.includes("/") ? id.slice(id.indexOf("/") + 1) : id;
+  const findRow = (modelId) => {
+    if (!rows || !modelId) return void 0;
+    const exact = rows.find((row) => row.model === modelId || row.id === modelId);
+    if (exact) return exact;
+    const bare = stripChannelPrefix(modelId);
+    return bare !== modelId ? rows.find((row) => row.model === bare || row.id === bare) : void 0;
+  };
+  const currentRow = () => findRow(settings.model);
+  const FALLBACK_CODEX_EFFORTS = ["low", "medium", "high", "xhigh"];
+  const CODEX_SERVICE_TIER_OPTIONS = [{ id: "fast", label: "Fast" }, { id: "ultrafast", label: "Ultra Fast" }];
+  let serviceTierSupported = deps.serviceTierSupported ?? true;
+  const unsupportedServiceTiers = /* @__PURE__ */ new Set(deps.unsupportedServiceTiers ?? []);
+  const tierSupported = (tier) => serviceTierSupported && (tier == null || !unsupportedServiceTiers.has(tier));
   const collaboration = (mode, model = settings.model, effort = settings.effort) => ({ mode, settings: { model, reasoning_effort: effort, developer_instructions: null } });
   const acknowledge = (applied) => {
     appliedCollaboration = rec4(applied.collaborationMode) ?? appliedCollaboration;
@@ -22707,6 +22726,15 @@ function createCodexControls(deps) {
       acknowledge(change);
     } catch (error) {
       const code = rpcCode(error);
+      if ((code === RPC_ERROR.invalidParams || code === RPC_ERROR.methodNotFound) && change.serviceTier !== void 0 && Object.keys(change).length === 1) {
+        if (code === RPC_ERROR.invalidParams && typeof change.serviceTier === "string") {
+          unsupportedServiceTiers.add(change.serviceTier);
+        } else {
+          serviceTierSupported = false;
+        }
+        delete pending.serviceTier;
+        return;
+      }
       if (code !== RPC_ERROR.methodNotFound && code !== RPC_ERROR.invalidParams || code === RPC_ERROR.invalidParams && change.collaborationMode !== void 0) {
         for (const [key, value] of Object.entries(change)) {
           if (JSON.stringify(pending[key]) !== JSON.stringify(value)) continue;
@@ -22724,12 +22752,16 @@ function createCodexControls(deps) {
       deps.emit([{ type: "notice", level: "warning", key: "codex-settings-deferred", text: codexText("codex-settings-deferred") }]);
     }
   };
-  const effortLevels = (row) => arr3(row?.supportedReasoningEfforts).flatMap((raw) => {
-    const id = str3(rec4(raw)?.reasoningEffort);
-    if (id === void 0) return [];
+  const effortLevels = (row) => {
     const labels = { none: codexText("codex-effort-none"), minimal: codexText("codex-effort-minimal"), low: codexText("codex-effort-low"), medium: codexText("codex-effort-medium"), high: codexText("codex-effort-high"), xhigh: codexText("codex-effort-xhigh"), ultra: codexText("codex-effort-ultra") };
-    return [{ id, label: labels[id] ?? id }];
-  });
+    const fromRow = arr3(row?.supportedReasoningEfforts).flatMap((raw) => {
+      const id = str3(rec4(raw)?.reasoningEffort);
+      if (id === void 0) return [];
+      return [{ id, label: labels[id] ?? id }];
+    });
+    if (fromRow.length > 0) return fromRow;
+    return FALLBACK_CODEX_EFFORTS.map((id) => ({ id, label: labels[id] ?? id }));
+  };
   const capabilities = {
     models: {
       list: models,
@@ -22738,8 +22770,8 @@ function createCodexControls(deps) {
       async set(ref) {
         await models();
         const model = deps.actualModel?.(ref.model) ?? ref.model;
-        const nextRow = rows?.find((row) => row.model === model || row.id === model);
-        const available = arr3(nextRow?.supportedReasoningEfforts).map((raw) => str3(rec4(raw)?.reasoningEffort));
+        const nextRow = findRow(model);
+        const available = effortLevels(nextRow).map((option) => option.id);
         const effort = settings.effort !== null && available.length > 0 && !available.includes(settings.effort) ? str3(nextRow?.defaultReasoningEffort) ?? null : settings.effort;
         await update({ model, ...effort === settings.effort ? {} : { effort } });
         const effortChanged = effort !== settings.effort;
@@ -22753,23 +22785,46 @@ function createCodexControls(deps) {
     },
     effort: {
       get levelsAvailable() {
-        return rows !== void 0;
+        return true;
       },
       levels: () => effortLevels(currentRow()),
       forModel: (ref) => {
         const model = deps.actualModel?.(ref.model) ?? ref.model;
-        const row = rows?.find((row2) => row2.model === model || row2.id === model);
+        const row = findRow(model);
         return { levels: effortLevels(row), defaultEffort: str3(row?.defaultReasoningEffort) };
       },
       current: () => settings.effort ?? void 0,
       async set(id) {
-        if (rows === void 0 || rows.length === 0) await models();
+        if (rows === void 0 || rows.length === 0) await models().catch(() => []);
         if (id !== null && !effortLevels(currentRow()).some((option) => option.id === id)) throw new Error(codexText("effort-invalid", { id, ids: effortLevels(currentRow()).map((option) => option.id).join(", ") }));
         const applied = id ?? str3(currentRow()?.defaultReasoningEffort) ?? null;
         await update({ effort: applied });
         settings.effort = applied;
         prefs.write({ effort: id });
         deps.emit([{ type: "effort.changed", effort: applied }]);
+      }
+    },
+    serviceTier: {
+      levels: () => CODEX_SERVICE_TIER_OPTIONS,
+      current: () => settings.serviceTier ?? void 0,
+      async set(id) {
+        if (id !== null && !isCodexServiceTier(id)) throw new Error(`Invalid Codex service tier: ${id}`);
+        if (tierSupported(id)) {
+          try {
+            await update({ serviceTier: id });
+          } catch (error) {
+            if (rpcCode(error) === RPC_ERROR.invalidParams || rpcCode(error) === RPC_ERROR.methodNotFound) {
+              if (rpcCode(error) === RPC_ERROR.invalidParams && typeof id === "string") unsupportedServiceTiers.add(id);
+              else serviceTierSupported = false;
+              delete pending.serviceTier;
+            } else {
+              throw error;
+            }
+          }
+        }
+        settings.serviceTier = id;
+        prefs.write({ serviceTier: id });
+        deps.emit([{ type: "serviceTier.changed", serviceTier: id }]);
       }
     },
     modes: {
@@ -22871,12 +22926,19 @@ function createCodexControls(deps) {
     },
     /** Knobs not yet applied by a turn (or an idle settings update). */
     turnOverrides() {
-      sentOverrides = { ...pending };
+      const next = { ...pending };
+      if (!tierSupported(next.serviceTier)) delete next.serviceTier;
+      sentOverrides = next;
       return sentOverrides;
     },
-    /** A refused turn did not apply its settings. Drop only unsupported Plan. */
+    /** A refused turn did not apply its settings. Drop only unsupported Plan or serviceTier. */
     turnFailed(error, overrides) {
       sentOverrides = void 0;
+      if (rpcCode(error) === RPC_ERROR.invalidParams && overrides.serviceTier !== void 0) {
+        if (typeof overrides.serviceTier === "string") unsupportedServiceTiers.add(overrides.serviceTier);
+        else serviceTierSupported = false;
+        delete pending.serviceTier;
+      }
       if (rpcCode(error) !== RPC_ERROR.invalidParams || rec4(overrides.collaborationMode) === void 0) return;
       const warn = planSupported;
       planSupported = false;
@@ -22915,6 +22977,9 @@ function createCodexControls(deps) {
     },
     get planSupported() {
       return planSupported;
+    },
+    supportsServiceTier(tier) {
+      return tierSupported(tier);
     }
   };
 }
@@ -23015,6 +23080,7 @@ var manifest = {
     "diagnostics",
     "models",
     "effort",
+    "serviceTier",
     "modes",
     "compact",
     "context",
@@ -23053,6 +23119,7 @@ function createCodexCommands(deps) {
     "diff",
     "plan",
     "usage",
+    "fast",
     ...CAPABILITY_COMMANDS.filter(([capability]) => manifest.capabilities?.includes(capability) === true).map(([, command]) => command)
   ]);
   const loadSkills = () => {
@@ -23086,6 +23153,7 @@ function createCodexCommands(deps) {
     { name: "diff", description: codexText("codex-command-diff") },
     ...deps.planSupported() ? [{ name: "plan", description: codexText("codex-command-plan") }] : [],
     { name: "usage", description: codexText("codex-command-usage") },
+    { name: "fast", description: "切换 Codex 速度模式 (off / fast / ultrafast)" },
     ...(await loadSkills()).map((skill) => ({ name: str3(skill.name), description: str3(skill.shortDescription) ?? str3(skill.description) }))
   ];
   const changed = () => {
@@ -23174,6 +23242,28 @@ function createCodexCommands(deps) {
           });
           output(lines2.length === 0 ? codexText("codex-usage-unavailable") : lines2.join("\n"), "usage");
           if (view !== void 0) deps.emit([{ type: "rate-limit", info: view }]);
+          claim(input);
+          return { accepted: true };
+        }
+        case "fast": {
+          const arg = args.trim().toLowerCase().replace(/[\s_-]+/g, "");
+          let next;
+          if (arg === "") {
+            next = deps.serviceTier() === "fast" ? null : "fast";
+          } else if (arg === "off" || arg === "default" || arg === "standard" || arg === "normal") {
+            next = null;
+          } else if (arg === "on" || arg === "fast") {
+            next = "fast";
+          } else if (arg === "ultra" || arg === "ultrafast" || arg === "max") {
+            next = "ultrafast";
+          } else {
+            output("用法: /fast [off | fast | ultrafast]", "fast");
+            claim(input);
+            return { accepted: true };
+          }
+          await deps.setServiceTier(next);
+          const label = next === "ultrafast" ? "Ultra Fast (ultrafast)" : next === "fast" ? "Fast (fast)" : "默认";
+          output(`速度模式已切换为: ${label}`, "fast");
           claim(input);
           return { accepted: true };
         }
@@ -24284,15 +24374,32 @@ function createInputQueue(deps) {
     starting = new Promise((resolve5) => {
       resolveStart = resolve5;
     });
-    const overrides = deps.overrides();
+    let overrides = deps.overrides();
     let endedBeforeAnswer = false;
     try {
-      const answer = rec4(await deps.call(CLIENT.turnStart, {
-        threadId: deps.threadId,
-        clientUserMessageId: entry.id,
-        input: entry.input,
-        ...overrides
-      }));
+      let answer;
+      try {
+        answer = rec4(await deps.call(CLIENT.turnStart, {
+          threadId: deps.threadId,
+          clientUserMessageId: entry.id,
+          input: entry.input,
+          ...overrides
+        }));
+      } catch (error) {
+        if (rpcCode(error) === RPC_ERROR.invalidParams && overrides.serviceTier !== void 0) {
+          deps.startFailed?.(error, overrides);
+          const { serviceTier: _ignored, ...fallbackOverrides } = overrides;
+          overrides = fallbackOverrides;
+          answer = rec4(await deps.call(CLIENT.turnStart, {
+            threadId: deps.threadId,
+            clientUserMessageId: entry.id,
+            input: entry.input,
+            ...overrides
+          }));
+        } else {
+          throw error;
+        }
+      }
       const turnId = str3(rec4(answer?.turn)?.id);
       endedBeforeAnswer = turnId !== void 0 && deps.ended(turnId);
       if (turnId !== void 0 && !endedBeforeAnswer && activeTurnId === void 0) activeTurnId = turnId;
@@ -24563,6 +24670,7 @@ var DEFAULT_FORCE_SETTLE_MS = 15e3;
 function openedThread(response, fallbackCwd, sandboxAvailable) {
   const thread = rec4(response.thread) ?? {};
   const effort = response.reasoningEffort === null ? null : str3(response.reasoningEffort) ?? null;
+  const serviceTier = isCodexServiceTier(response.serviceTier) ? response.serviceTier : null;
   const name = text(thread.name);
   return {
     threadId: str3(thread.id) ?? "",
@@ -24570,6 +24678,7 @@ function openedThread(response, fallbackCwd, sandboxAvailable) {
     model: str3(response.model) ?? str3(thread.model) ?? "",
     provider: str3(response.modelProvider) ?? str3(thread.modelProvider) ?? "",
     effort,
+    serviceTier,
     modeId: rec4(response.collaborationMode)?.mode === "plan" ? "plan" : modeIdOf(response.approvalPolicy, response.sandbox, sandboxAvailable),
     permissionMode: modeIdOf(response.approvalPolicy, response.sandbox, sandboxAvailable),
     approvalPolicy: response.approvalPolicy,
@@ -24617,21 +24726,31 @@ async function openCodexSession(deps) {
   };
   let response;
   let detach;
-  try {
-    if (deps.target.kind === "resume") {
-      detach = hub.attach(deps.target.sessionId, holding);
-      response = rec4(await hub.call(CLIENT.threadResume, {
+  const initialUnsupportedTiers = [];
+  const openThread = (overrides) => deps.target.kind === "resume"
+    ? hub.call(CLIENT.threadResume, {
         threadId: deps.target.sessionId,
         excludeTurns: true,
         initialTurnsPage: INITIAL_TURNS_PAGE,
-        ...startOverrides,
+        ...overrides,
         ...deps.target.cwd === void 0 ? {} : { cwd: deps.target.cwd }
-      })) ?? {};
-    } else {
-      response = rec4(await hub.call(CLIENT.threadStart, {
+      })
+    : hub.call(CLIENT.threadStart, {
         cwd: deps.cwd,
-        ...startOverrides
-      })) ?? {};
+        ...overrides
+      });
+  try {
+    if (deps.target.kind === "resume") detach = hub.attach(deps.target.sessionId, holding);
+    try {
+      response = rec4(await openThread(startOverrides)) ?? {};
+    } catch (error) {
+      if (rpcCode(error) === RPC_ERROR.invalidParams && startOverrides.serviceTier !== void 0) {
+        initialUnsupportedTiers.push(startOverrides.serviceTier);
+        const { serviceTier: _ignored, ...withoutServiceTier } = startOverrides;
+        response = rec4(await openThread(withoutServiceTier)) ?? {};
+      } else {
+        throw error;
+      }
     }
   } catch (error) {
     detach?.();
@@ -24646,10 +24765,12 @@ async function openCodexSession(deps) {
   }
   let threadId = opened.threadId;
   const ctx = createItemContext({ cwd: opened.cwd, debug, model: opened.model, ...deps.now === void 0 ? {} : { now: deps.now } });
-  const settings = { model: opened.model, effort: opened.effort, modeId: opened.modeId, permissionMode: opened.permissionMode, approvalPolicy: opened.approvalPolicy, sandboxPolicy: opened.sandboxPolicy, collaborationMode: opened.collaborationMode };
+  const initialServiceTier = opened.serviceTier ?? (isCodexServiceTier(startPrefs.serviceTier) ? startPrefs.serviceTier : null);
+  const settings = { model: opened.model, effort: opened.effort, serviceTier: initialServiceTier, modeId: opened.modeId, permissionMode: opened.permissionMode, approvalPolicy: opened.approvalPolicy, sandboxPolicy: opened.sandboxPolicy, collaborationMode: opened.collaborationMode };
   const resumeOverrides = () => resolveCodexStartOptions({
     ...isCodexModeId(settings.permissionMode) ? { mode: settings.permissionMode } : {},
     ...settings.effort === null ? {} : { effort: settings.effort },
+    ...controls.supportsServiceTier(settings.serviceTier) && isCodexServiceTier(settings.serviceTier) ? { serviceTier: settings.serviceTier } : {},
     ...settings.model === "" ? {} : { model: settings.model }
   }, void 0, deps.host.sandboxAvailable, deps.host.mcpServers);
   const historyResponse = deps.target.kind === "resume" ? response : { initialTurnsPage: { data: [], nextCursor: null } };
@@ -24788,7 +24909,8 @@ async function openCodexSession(deps) {
     ...deps.auth === void 0 ? {} : { account: () => deps.auth.account() },
     mappedModels: () => Object.entries(channelModels).map(([id, actual]) => ({ id, label: actual })),
     allowBuiltinModels: () => deps.auth?.source === "codex-login" || deps.auth?.source === "dsh-auth",
-    actualModel
+    actualModel,
+    unsupportedServiceTiers: initialUnsupportedTiers
   });
   const sideQueries = createCodexSideQuery({ hub, settings, cwd: opened.cwd, clock, threadId: () => threadId, closed: () => disposing || permanentlyLost, debug });
   const noteReviewStarted = (id) => {
@@ -24812,7 +24934,9 @@ async function openCodexSession(deps) {
     },
     submit: (next, placement, wire) => input.submit(next, placement, wire),
     beginReview: () => input.beginReview(),
-    noteReviewStarted
+    noteReviewStarted,
+    serviceTier: () => settings.serviceTier,
+    setServiceTier: (tier) => controls.capabilities.serviceTier.set(tier)
   });
   const planReview = createPlanReview({
     emit: (events) => emit(events, "sync", true),
@@ -25180,6 +25304,7 @@ ${plan}`);
   const rememberedColor = deps.prefs.read().colors?.[threadId];
   if (rememberedColor !== void 0) emit([{ type: "session.color", color: rememberedColor }], "none");
   if (opened.effort !== null) emit([{ type: "effort.changed", effort: opened.effort }], "none");
+  if (settings.serviceTier !== null) emit([{ type: "serviceTier.changed", serviceTier: settings.serviceTier }], "none");
   if (opened.running) emit([{ type: "session.status", status: "running" }], "none");
   for (const deliver2 of held.splice(0)) deliver2();
   const session = {

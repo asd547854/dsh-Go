@@ -246,7 +246,14 @@ export function startCodexRouter({
         return sendJson(res, 401, { error: { message: `Missing API key for channel ${route.channelName}`, type: 'authentication_error' } });
       }
 
-      const upstreamBody = JSON.stringify({ ...body, model: route.model });
+      const prefsServiceTier = readJsonSafe(join(dataRoot, 'backends', 'codex', 'prefs.json'))?.serviceTier;
+      const forwarded = { ...body, model: route.model };
+      if (prefsServiceTier === 'fast' || prefsServiceTier === 'ultrafast') {
+        forwarded.service_tier = prefsServiceTier;
+      } else {
+        delete forwarded.service_tier;
+      }
+      const upstreamBody = JSON.stringify(forwarded);
       const headers = {};
       for (const [k, v] of Object.entries(req.headers)) {
         const lower = k.toLowerCase();

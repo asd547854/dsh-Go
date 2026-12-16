@@ -1,7 +1,7 @@
 // Multi-channel Codex loopback router and session-delete tests.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -248,4 +248,251 @@ test('onlyBackends filters both backends list and channel targets to Codex only'
   const chReply = await f.run({ op: 'channels' });
   assert.equal(chReply.ok, true);
   assert.deepEqual(chReply.result.targets.map(target => target.backend), ['codex']);
+});
+
+test('codex-router injects service_tier from prefs.json and strips stale service_tier when unset', async t => {
+  const seen = [];
+  const url = await startMockUpstream(t, async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    seen.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' });
+    res.end('data: {"ok":true}\n\n');
+  });
+
+  const f = fixture(t);
+  const ch = await f.run({
+    op: 'channel-save',
+    name: 'RelayA',
+    endpoints: { responses: url },
+    models: ['gpt-6.3'],
+    key: 'sk-tier-test',
+  });
+  assert.equal(ch.ok, true);
+
+  const routerRow = f.codexChannels().channels.find(r => r.id === CODEX_ROUTER_ID);
+  assert.ok(routerRow);
+  const codexDir = join(process.env.DSH_HOME, '..', 'agents', 'backends', 'codex');
+  const prefs = vendor.fileCodexPrefs(codexDir);
+
+  // Fast mode writes serviceTier: 'fast' -> router injects service_tier: 'fast'.
+  prefs.write({ serviceTier: 'fast' });
+  await fetch(`${routerRow.baseUrl}/responses`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'RelayA/gpt-6.3', input: 'fast' }),
+  });
+  assert.equal(seen.at(-1).model, 'gpt-6.3');
+  assert.equal(seen.at(-1).service_tier, 'fast');
+
+  // Ultra Fast writes serviceTier: 'ultrafast' -> router injects service_tier: 'ultrafast'.
+  prefs.write({ serviceTier: 'ultrafast' });
+  await fetch(`${routerRow.baseUrl}/responses`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'RelayA/gpt-6.3', input: 'ultra' }),
+  });
+  assert.equal(seen.at(-1).service_tier, 'ultrafast');
+
+  // Resetting to default removes service_tier even if payload already had one.
+  prefs.write({ serviceTier: null });
+  await fetch(`${routerRow.baseUrl}/responses`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'RelayA/gpt-6.3', service_tier: 'fast', input: 'default' }),
+  });
+  assert.equal(Object.hasOwn(seen.at(-1), 'service_tier'), false);
+
+  // Unknown tiers are ignored when parsing prefs.json.
+  prefs.write({ serviceTier: 'invalid-tier' });
+  assert.equal(prefs.read().serviceTier, undefined);
+});
+
+test('commands service-tier op delegates to session capability and appears in capabilities snapshot', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-service-tier-'));
+  const tierChanges = [];
+  let currentTier = 'fast';
+  const session = {
+    ref: { backendId: 'codex', sessionId: 's1' },
+    cwd: root,
+    status: 'idle',
+    capabilities: {
+      serviceTier: {
+        levels: () => [{ id: 'fast', label: 'Fast' }, { id: 'ultrafast', label: 'Ultra Fast' }],
+        current: () => currentTier,
+        async set(next) {
+          currentTier = next;
+          tierChanges.push(next);
+        },
+      },
+    },
+    history: async () => [],
+    subscribe: () => () => {},
+    async dispose() { session.status = 'disposed'; },
+  };
+  const hub = new AgentHub({
+    dataRoot: root,
+    load: async () => ({ claudeBackend: { id: 'claude' }, codexBackend: { id: 'codex', open: async () => session }, ACP_PRESETS: [] }),
+  });
+  const commands = createAgentCommands(hub);
+  const run = msg => runAgentCommand(commands, { id: 1, ...msg });
+  t.after(async () => { await hub.dispose(); rmSync(root, { recursive: true, force: true }); });
+
+  const opened = await run({ op: 'open', backend: 'codex', target: { kind: 'create', cwd: root } });
+  assert.equal(opened.ok, true);
+  assert.deepEqual(opened.result.capabilities.serviceTier, {
+    current: 'fast',
+    levels: [{ id: 'fast', label: 'Fast' }, { id: 'ultrafast', label: 'Ultra Fast' }],
+  });
+
+  const setUltra = await run({ op: 'service-tier', key: 'codex/s1', serviceTier: 'ultrafast' });
+  assert.equal(setUltra.ok, true);
+  const clear = await run({ op: 'service-tier', key: 'codex/s1', serviceTier: null });
+  assert.equal(clear.ok, true);
+  const invalid = await run({ op: 'service-tier', key: 'codex/s1', serviceTier: '' });
+  assert.equal(invalid.ok, false);
+  assert.deepEqual(tierChanges, ['ultrafast', null]);
+});
+
+test('codexBackend exposes fallback effort levels for channel models and handles ultrafast serviceTier', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'codex-fake-bin-'));
+  const savedExec = process.env.CODEX_EXECUTABLE;
+  const dataDir = join(root, 'codex-data');
+  const homeDir = join(root, 'home');
+  mkdirSync(dataDir, { recursive: true });
+  mkdirSync(homeDir, { recursive: true });
+
+  const mockScript = join(root, 'mock-codex.mjs');
+  writeFileSync(mockScript, `
+import { writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+if (process.argv.includes('--version')) {
+  process.stdout.write('codex-cli 0.177.4\\n');
+  process.exit(0);
+}
+const rl = createInterface({ input: process.stdin });
+const send = obj => process.stdout.write(JSON.stringify(obj) + '\\n');
+let effort = 'medium';
+let model = 'RelayA/gpt-6.3';
+rl.on('line', line => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.id === undefined) return;
+  switch (msg.method) {
+    case 'initialize':
+      return send({ id: msg.id, result: { userAgent: 'codex-cli/0.177.4', codexHome: ${JSON.stringify(homeDir)} } });
+    case 'config/read':
+      return send({ id: msg.id, result: { config: {} } });
+    case 'model/list':
+      return send({
+        id: msg.id,
+        result: {
+          data: [{
+            id: 'gpt-5.4',
+            model: 'gpt-5.4',
+            displayName: 'GPT 5.4',
+            defaultReasoningEffort: 'high',
+            supportedReasoningEfforts: [{ reasoningEffort: 'medium' }, { reasoningEffort: 'xhigh' }],
+          }],
+        },
+      });
+    case 'collaborationMode/list':
+      return send({ id: msg.id, result: { data: [] } });
+    case 'thread/start':
+      if (msg.params?.serviceTier === 'ultrafast') {
+        return send({ id: msg.id, error: { code: -32602, message: 'unknown serviceTier' } });
+      }
+      model = msg.params?.model ?? model;
+      return send({
+        id: msg.id,
+        result: {
+          thread: { id: 'thr-1', cwd: msg.params?.cwd ?? '/', model, modelProvider: 'dshtui-codex-router' },
+          model,
+          modelProvider: 'dshtui-codex-router',
+          reasoningEffort: effort,
+          approvalPolicy: 'never',
+          sandbox: { type: 'dangerFullAccess' },
+        },
+      });
+    case 'thread/settings/update':
+      if (msg.params?.serviceTier === 'ultrafast') {
+        return send({ id: msg.id, error: { code: -32602, message: 'unknown serviceTier' } });
+      }
+      if (msg.params?.serviceTier === 'fast') {
+        writeFileSync(${JSON.stringify(join(root, 'mock-accepted-fast'))}, 'fast');
+      }
+      if (msg.params?.effort !== undefined) effort = msg.params.effort;
+      if (msg.params?.model !== undefined) model = msg.params.model;
+      return send({ id: msg.id, result: {} });
+    default:
+      return send({ id: msg.id, result: { data: [] } });
+  }
+});
+`, 'utf8');
+
+  let wrapper;
+  if (process.platform === 'win32') {
+    wrapper = join(root, 'codex.cmd');
+    writeFileSync(wrapper, `@echo off\r\n"${process.execPath}" "${mockScript}" %*\r\n`, 'utf8');
+  } else {
+    wrapper = join(root, 'codex');
+    writeFileSync(wrapper, `#!/bin/sh\nexec "${process.execPath}" "${mockScript}" "$@"\n`, 'utf8');
+    chmodSync(wrapper, 0o755);
+  }
+  process.env.CODEX_EXECUTABLE = wrapper;
+
+  // Pre-seed codex/channels.json withRelayA/gpt-6.3 and RelayA/gpt-5.4.
+  writeFileSync(join(dataDir, 'channels.json'), JSON.stringify({
+    active: 'codex-router',
+    channels: [{
+      id: 'codex-router',
+      name: 'All Channels',
+      baseUrl: 'http://127.0.0.1:18789',
+      wireApi: 'responses',
+      models: { 'RelayA/gpt-6.3': 'RelayA/gpt-6.3', 'RelayA/gpt-5.4': 'RelayA/gpt-5.4' },
+    }],
+  }), 'utf8');
+  vendor.fileCodexPrefs(dataDir).write({ model: 'RelayA/gpt-6.3', serviceTier: 'ultrafast' });
+
+  t.after(async () => {
+    await vendor.closeAllCodexHubs?.().catch(() => {});
+    if (savedExec === undefined) delete process.env.CODEX_EXECUTABLE;
+    else process.env.CODEX_EXECUTABLE = savedExec;
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const events = [];
+  const session = await vendor.codexBackend.open(
+    { kind: 'create', cwd: root },
+    { cwd: root, dataDir, appVersion: 'test', sandboxAvailable: false, locale: () => 'zh', debug: () => {}, warn: () => {} },
+  );
+  t.after(() => session.dispose().catch(() => {}));
+  session.subscribe(batch => events.push(...batch));
+
+  // Unlisted custom channel model gets standard fallback effort levels and allows changing effort.
+  assert.deepEqual(
+    session.capabilities.effort.levels().map(l => l.id),
+    ['low', 'medium', 'high', 'xhigh'],
+  );
+  await session.capabilities.effort.set('xhigh');
+  assert.equal(session.capabilities.effort.current(), 'xhigh');
+
+  // Listed model strips `RelayA/` prefix and inherits its upstream row's supported efforts.
+  await session.capabilities.models.set({ model: 'RelayA/gpt-5.4' });
+  assert.deepEqual(
+    session.capabilities.effort.levels().map(l => l.id),
+    ['medium', 'xhigh'],
+  );
+
+  // serviceTier stays preserved on ultrafast even when codex binary rejects it via invalidParams,
+  // and `/fast` switches it to fast cleanly.
+  assert.equal(session.capabilities.serviceTier.current(), 'ultrafast');
+  const cmds = await session.capabilities.commands.list();
+  assert.ok(cmds.some(c => c.name === 'fast'));
+  const res = await session.submit({ text: '/fast fast', clientMessageId: 'cmd-1' }, 'turn');
+  assert.equal(res.accepted, true);
+  assert.equal(session.capabilities.serviceTier.current(), 'fast');
+  assert.equal(vendor.fileCodexPrefs(dataDir).read().serviceTier, 'fast');
+  assert.ok(events.some(e => e.type === 'serviceTier.changed' && e.serviceTier === 'fast'));
+  assert.equal(existsSync(join(root, 'mock-accepted-fast')), true);
 });

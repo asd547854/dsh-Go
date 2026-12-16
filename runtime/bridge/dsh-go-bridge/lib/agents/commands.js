@@ -252,6 +252,11 @@ export function createAgentCommands(hub, {
       if (effort === undefined || effort === '') throw bad('effort must be a level id or null');
       return (await hub.setEffort(str(message.key, 1024) ?? '', effort)) ?? {};
     },
+    async 'service-tier'(message) {
+      const serviceTier = message.serviceTier === null ? null : str(message.serviceTier, 64);
+      if (serviceTier === undefined || serviceTier === '') throw bad('serviceTier must be a tier id or null');
+      return (await hub.setServiceTier(str(message.key, 1024) ?? '', serviceTier)) ?? {};
+    },
     async compact(message) {
       await hub.compact(str(message.key, 1024) ?? '');
       return {};

@@ -345,6 +345,8 @@ class AgentSessionCapabilities {
     this.modes = const [],
     this.effort,
     this.efforts = const [],
+    this.serviceTier,
+    this.serviceTiers = const [],
     this.commands = const [],
     this.compact = false,
     this.init = false,
@@ -368,6 +370,7 @@ class AgentSessionCapabilities {
     final models = asMap(map['models']);
     final modes = asMap(map['modes']);
     final effort = asMap(map['effort']);
+    final serviceTier = asMap(map['serviceTier']);
     return AgentSessionCapabilities(
       permissions: asBool(map['permissions']) ?? false,
       questions: asBool(map['questions']) ?? false,
@@ -378,6 +381,8 @@ class AgentSessionCapabilities {
       modes: asListOrEmpty(modes?['options']).map(AgentOption.fromJson).toList(growable: false),
       effort: asString(effort?['current']),
       efforts: asListOrEmpty(effort?['levels']).map(AgentOption.fromJson).toList(growable: false),
+      serviceTier: asString(serviceTier?['current']),
+      serviceTiers: asListOrEmpty(serviceTier?['levels']).map(AgentOption.fromJson).toList(growable: false),
       commands: asListOrEmpty(map['commands']).map(AgentCommand.fromJson).toList(growable: false),
       compact: asBool(map['compact']) ?? false,
       init: asBool(map['init']) ?? false,
@@ -413,6 +418,10 @@ class AgentSessionCapabilities {
   /// Reasoning effort; empty [efforts] when the model has no such knob.
   final String? effort;
   final List<AgentOption> efforts;
+
+  /// Codex speed tier (`fast` / `ultrafast`); empty [serviceTiers] when absent.
+  final String? serviceTier;
+  final List<AgentOption> serviceTiers;
   final List<AgentCommand> commands;
   final bool compact;
   final bool init;
@@ -449,11 +458,14 @@ class AgentSessionCapabilities {
 
   bool get canSwitchModel => models.isNotEmpty;
 
-  /// [effort] null clears it (the backend's default); omitted keeps it.
+  /// [effort] / [serviceTier] null clears them (the backend's default); omitted keeps them.
   AgentSessionCapabilities copyWith({
     String? model,
     String? mode,
     Object? effort = _keep,
+    List<AgentOption>? efforts,
+    Object? serviceTier = _keep,
+    List<AgentOption>? serviceTiers,
     List<AgentCommand>? commands,
   }) => AgentSessionCapabilities(
     permissions: permissions,
@@ -464,7 +476,9 @@ class AgentSessionCapabilities {
     mode: mode ?? this.mode,
     modes: modes,
     effort: identical(effort, _keep) ? this.effort : effort as String?,
-    efforts: efforts,
+    efforts: efforts ?? this.efforts,
+    serviceTier: identical(serviceTier, _keep) ? this.serviceTier : serviceTier as String?,
+    serviceTiers: serviceTiers ?? this.serviceTiers,
     commands: commands ?? this.commands,
     compact: compact,
     init: init,
@@ -680,6 +694,9 @@ class AgentChannel {
 
   Future<AgentAttachment> attach(String key) async => AgentAttachment.fromJson(await request('attach', {'key': key}));
 
+  Future<AgentSessionCapabilities> capabilities(String key) async =>
+      AgentSessionCapabilities.fromJson(await request('capabilities', {'key': key}));
+
   Future<void> detach(String key) => request('detach', {'key': key});
 
   /// Ends the session on the Host (its process stops).
@@ -770,6 +787,10 @@ class AgentChannel {
 
   /// Null goes back to the backend's default.
   Future<void> setEffort(String key, String? effort) => request('effort', {'key': key, 'effort': effort});
+
+  /// Null goes back to the backend's default speed tier.
+  Future<void> setServiceTier(String key, String? serviceTier) =>
+      request('service-tier', {'key': key, 'serviceTier': serviceTier});
 
   Future<void> compact(String key) => request('compact', {'key': key}, timeout: const Duration(minutes: 5));
 

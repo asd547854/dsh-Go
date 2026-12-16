@@ -230,6 +230,7 @@ class AgentChatView {
   String? get model => transcript.model ?? capabilities.model;
   String? get mode => transcript.mode ?? capabilities.mode;
   String? get effort => transcript.effort ?? capabilities.effort;
+  String? get serviceTier => transcript.serviceTier ?? capabilities.serviceTier;
 
   /// Told at its next step while a turn runs: Claude and Codex. An ACP agent
   /// runs one prompt at a time.
@@ -665,11 +666,17 @@ class AgentChatController extends Notifier<AgentChatView> {
     _again = null;
     _commandsRevision = _transcript.commandsRevision;
     _settlePending();
-    state = _view(session: session, saved: null, capabilities: attachment.capabilities, connected: true);
+    final caps = _backend == 'codex'
+        ? attachment.capabilities.copyWith(
+            efforts: attachment.capabilities.efforts.isEmpty ? agentKnownEfforts(_backend) : null,
+            serviceTiers: attachment.capabilities.serviceTiers.isEmpty ? agentKnownServiceTiers(_backend) : null,
+          )
+        : attachment.capabilities;
+    state = _view(session: session, saved: null, capabilities: caps, connected: true);
     unawaited(_remember(_conversationOf(session)));
     _save();
     // The agent's settings page offers what its sessions offer.
-    unawaited(ref.read(agentChatDefaultsProvider(_backend).notifier).learn(attachment.capabilities));
+    unawaited(ref.read(agentChatDefaultsProvider(_backend).notifier).learn(caps));
   }
 
   /// Whether [a] and [b] are one log: as long, and alike at both ends.
@@ -749,6 +756,7 @@ class AgentChatController extends Notifier<AgentChatView> {
         if (differs(now.efforts, now.effort, defaults.effort)) await setEffort(defaults.effort);
       }(),
       if (differs(caps.modes, caps.mode, defaults.mode)) setMode(defaults.mode!),
+      if (differs(caps.serviceTiers, caps.serviceTier, defaults.serviceTier)) setServiceTier(defaults.serviceTier),
     ]);
   }
 
@@ -1070,7 +1078,16 @@ class AgentChatController extends Notifier<AgentChatView> {
   Future<void> setModel(String model) => _control((key) async {
     if (!await _channel!.setModel(key, model)) return;
     _transcript.model = model;
-    state = _view(capabilities: state.capabilities.copyWith(model: model));
+    var nextCaps = state.capabilities.copyWith(model: model);
+    try {
+      final refreshed = await _channel!.capabilities(key);
+      final efforts = _backend == 'codex' && refreshed.efforts.isEmpty
+          ? agentKnownEfforts(_backend)
+          : refreshed.efforts;
+      _transcript.effort = refreshed.effort;
+      nextCaps = nextCaps.copyWith(model: model, effort: refreshed.effort, efforts: efforts);
+    } catch (_) {}
+    state = _view(capabilities: nextCaps);
   });
 
   Future<void> setMode(String mode) => _control((key) async {
@@ -1083,6 +1100,18 @@ class AgentChatController extends Notifier<AgentChatView> {
     await _channel!.setEffort(key, effort);
     _transcript.effort = effort;
     state = _view(capabilities: state.capabilities.copyWith(effort: effort));
+  });
+
+  Future<void> setServiceTier(String? serviceTier) => _control((key) async {
+    try {
+      await _channel!.setServiceTier(key, serviceTier);
+    } on DshRemoteException catch (error) {
+      if (error.code != 'agent-backends/unknown-op' && error.code != 'agent-backends/unsupported') {
+        rethrow;
+      }
+    }
+    _transcript.serviceTier = serviceTier;
+    state = _view(capabilities: state.capabilities.copyWith(serviceTier: serviceTier));
   });
 
   Future<void> compact() => _control((key) => _channel!.compact(key));

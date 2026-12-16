@@ -36,7 +36,7 @@ import '../../state/connection_state.dart';
 import '../bots/bots_page.dart' show BotTag;
 import '../chat/agent/agent_mark.dart';
 import '../chat/agent/agent_mode_sheet.dart' show agentModeHint;
-import '../chat/agent/agent_model_sheet.dart' show agentShortModel;
+import '../chat/agent/agent_model_sheet.dart' show agentShortModel, serviceTierLabel;
 import '../chat/model_sheet.dart' show effortLabel;
 import '../common/list_page_row.dart';
 import '../common/page_hero.dart';
@@ -323,7 +323,11 @@ class _NewChatDefaults extends ConsumerWidget {
     final model = rawModel != null && (models.isEmpty || models.any((o) => o.id == rawModel))
         ? rawModel
         : models.firstOrNull?.id;
-    if (learned && models.isEmpty && defaults.modes.isEmpty && defaults.efforts.isEmpty) {
+    final efforts = defaults.efforts.isNotEmpty ? defaults.efforts : agentKnownEfforts(backendId);
+    final serviceTiers = defaults.serviceTiers.isNotEmpty
+        ? defaults.serviceTiers
+        : agentKnownServiceTiers(backendId);
+    if (learned && models.isEmpty && defaults.modes.isEmpty && efforts.isEmpty && serviceTiers.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -392,17 +396,35 @@ class _NewChatDefaults extends ConsumerWidget {
                     onPicked: (pickedModel) => unawaited(controller.pick(model: pickedModel)),
                   ),
                 ),
-              if (defaults.efforts.isNotEmpty)
+              if (efforts.isNotEmpty)
                 ListPageRow(
                   leading: ThinkGlyph(size: 20, color: iconColor),
                   title: l10n.engineFieldReasoningEffort,
-                  value: valueOf(defaults.effort, defaults.efforts, effortLabel),
+                  value: valueOf(defaults.effort, efforts, effortLabel),
                   onTap: () => pick(
                     title: l10n.engineFieldReasoningEffort,
-                    options: defaults.efforts,
+                    options: efforts,
                     current: defaults.effort,
                     labelOf: (o) => effortLabel(o.id, o.label),
                     onPicked: (effort) => unawaited(controller.pick(effort: effort)),
+                  ),
+                ),
+              if (serviceTiers.isNotEmpty)
+                ListPageRow(
+                  icon: AppIcons.highPower,
+                  title: '速度模式',
+                  value: valueOf(defaults.serviceTier, serviceTiers, serviceTierLabel),
+                  onTap: () => pick(
+                    title: '速度模式',
+                    options: serviceTiers,
+                    current: defaults.serviceTier,
+                    labelOf: (o) => serviceTierLabel(o.id, o.label),
+                    hintOf: (o) => switch (o.id) {
+                      'fast' => '低延迟优先处理（service_tier: fast）',
+                      'ultrafast' => '极速高吞吐模式（service_tier: ultrafast）',
+                      _ => null,
+                    },
+                    onPicked: (tier) => unawaited(controller.pick(serviceTier: tier)),
                   ),
                 ),
               if (defaults.modes.isNotEmpty)

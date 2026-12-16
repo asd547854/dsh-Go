@@ -75,10 +75,12 @@ class AgentChatDefaults {
     this.model,
     this.mode,
     this.effort,
+    this.serviceTier,
     this.learned = false,
     this.models = const [],
     this.modes = const [],
     this.efforts = const [],
+    this.serviceTiers = const [],
     this.images = false,
     this.commands = const [],
   });
@@ -93,10 +95,12 @@ class AgentChatDefaults {
       model: pick('model'),
       mode: pick('mode'),
       effort: pick('effort'),
+      serviceTier: pick('serviceTier'),
       learned: map['learned'] == true,
       models: options('models'),
       modes: options('modes'),
       efforts: options('efforts'),
+      serviceTiers: options('serviceTiers'),
       images: map['images'] == true,
       commands: [
         for (final command in map['commands'] is List ? map['commands'] as List : const [])
@@ -108,6 +112,7 @@ class AgentChatDefaults {
   final String? model;
   final String? mode;
   final String? effort;
+  final String? serviceTier;
 
   /// A session has been open since these were first kept: empty choices then
   /// mean the agent offers none.
@@ -115,6 +120,7 @@ class AgentChatDefaults {
   final List<AgentOption> models;
   final List<AgentOption> modes;
   final List<AgentOption> efforts;
+  final List<AgentOption> serviceTiers;
 
   /// The last session took pictures.
   final bool images;
@@ -131,10 +137,12 @@ class AgentChatDefaults {
       'model': ?model,
       'mode': ?mode,
       'effort': ?effort,
+      'serviceTier': ?serviceTier,
       'learned': learned,
       'models': rows(models),
       'modes': rows(modes),
       'efforts': rows(efforts),
+      'serviceTiers': rows(serviceTiers),
       'images': images,
       'commands': [
         for (final command in commands)
@@ -172,6 +180,41 @@ List<AgentOption> agentKnownModes(String backend) {
   };
 }
 
+/// The reasoning efforts Codex offers by default, so thinking depth stays
+/// selectable for new chats and custom channel-mapped models.
+List<AgentOption> agentKnownEfforts(String backend) {
+  if (backend != 'codex') return const [];
+  final l10n = appL10n;
+  return [
+    AgentOption(id: 'low', label: l10n.viewModelThinkingLow),
+    AgentOption(id: 'medium', label: l10n.viewModelThinkingMedium),
+    AgentOption(id: 'high', label: l10n.viewModelThinkingHigh),
+    AgentOption(id: 'xhigh', label: l10n.viewModelThinkingXhigh),
+  ];
+}
+
+/// Codex speed modes mapped to OpenAI Responses `service_tier`.
+List<AgentOption> agentKnownServiceTiers(String backend) => backend == 'codex'
+    ? const [
+        AgentOption(id: 'fast', label: 'Fast'),
+        AgentOption(id: 'ultrafast', label: 'Ultra Fast'),
+      ]
+    : const [];
+
+AgentChatDefaults _withKnownDefaults(String backend, AgentChatDefaults d) => AgentChatDefaults(
+  model: d.model,
+  mode: d.mode,
+  effort: d.effort,
+  serviceTier: d.serviceTier,
+  learned: d.learned,
+  models: d.models,
+  modes: d.modes.isNotEmpty ? d.modes : agentKnownModes(backend),
+  efforts: d.efforts.isNotEmpty ? d.efforts : agentKnownEfforts(backend),
+  serviceTiers: d.serviceTiers.isNotEmpty ? d.serviceTiers : agentKnownServiceTiers(backend),
+  images: d.images,
+  commands: d.commands,
+);
+
 String _defaultsKey(HostRef host, String backend) => 'agent_defaults.${host.kind.name}.${host.id}.$backend';
 
 /// [backend]'s new-chat defaults on [host], read straight from storage (a
@@ -180,13 +223,10 @@ Future<AgentChatDefaults> readAgentChatDefaults(HostRef host, String backend) as
   try {
     final stored = (await SharedPreferences.getInstance()).getString(_defaultsKey(host, backend));
     if (stored != null) {
-      final defaults = AgentChatDefaults.fromJson(jsonDecode(stored));
-      if (defaults.learned) return defaults;
-      // A mode picked before any session keeps its place among the known ones.
-      return AgentChatDefaults(mode: defaults.mode, modes: agentKnownModes(backend));
+      return _withKnownDefaults(backend, AgentChatDefaults.fromJson(jsonDecode(stored)));
     }
   } catch (_) {}
-  return AgentChatDefaults(modes: agentKnownModes(backend));
+  return _withKnownDefaults(backend, const AgentChatDefaults());
 }
 
 /// One agent's new-chat defaults on the active Host.
@@ -204,19 +244,26 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
         if (ref.mounted && _host == host) state = stored;
       }),
     );
-    return AgentChatDefaults(modes: agentKnownModes(_backend));
+    return _withKnownDefaults(_backend, const AgentChatDefaults());
   }
 
   /// A pick for new chats; null leaves that one to the agent.
-  Future<void> pick({Object? model = _keep, Object? mode = _keep, Object? effort = _keep}) => _update(
+  Future<void> pick({
+    Object? model = _keep,
+    Object? mode = _keep,
+    Object? effort = _keep,
+    Object? serviceTier = _keep,
+  }) => _update(
     (d) => AgentChatDefaults(
       model: identical(model, _keep) ? d.model : model as String?,
       mode: identical(mode, _keep) ? d.mode : mode as String?,
       effort: identical(effort, _keep) ? d.effort : effort as String?,
+      serviceTier: identical(serviceTier, _keep) ? d.serviceTier : serviceTier as String?,
       learned: d.learned,
       models: d.models,
       modes: d.modes,
       efforts: d.efforts,
+      serviceTiers: d.serviceTiers,
       images: d.images,
       commands: d.commands,
     ),
@@ -229,10 +276,12 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
       model: d.model,
       mode: d.mode,
       effort: d.effort,
+      serviceTier: d.serviceTier,
       learned: true,
       models: caps.models,
       modes: caps.modes,
-      efforts: caps.efforts,
+      efforts: caps.efforts.isNotEmpty ? caps.efforts : agentKnownEfforts(_backend),
+      serviceTiers: caps.serviceTiers.isNotEmpty ? caps.serviceTiers : agentKnownServiceTiers(_backend),
       images: caps.images,
       commands: caps.commands.isEmpty ? d.commands : caps.commands,
     ),
@@ -244,10 +293,12 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
       model: d.model,
       mode: d.mode,
       effort: d.effort,
+      serviceTier: d.serviceTier,
       learned: d.learned,
       models: d.models,
       modes: d.modes,
       efforts: d.efforts,
+      serviceTiers: d.serviceTiers,
       images: d.images,
       commands: commands,
     ),
@@ -256,15 +307,19 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
   /// Immediately synchronizes Codex's cached model list from the Host's model channels
   /// so model pickers update without waiting for a new session to start.
   Future<void> syncCodexChannelModels(ModelChannels? all, {String? preferredModel}) => _update((d) {
+    final efforts = d.efforts.isNotEmpty ? d.efforts : agentKnownEfforts('codex');
+    final serviceTiers = d.serviceTiers.isNotEmpty ? d.serviceTiers : agentKnownServiceTiers('codex');
     if (!codexUsesChannels(all)) {
       return AgentChatDefaults(
         model: null,
         mode: d.mode,
         effort: d.effort,
+        serviceTier: d.serviceTier,
         learned: false,
         models: const [],
         modes: d.modes,
-        efforts: d.efforts,
+        efforts: efforts,
+        serviceTiers: serviceTiers,
         images: d.images,
         commands: d.commands,
       );
@@ -278,10 +333,12 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
       model: nextModel,
       mode: d.mode,
       effort: d.effort,
+      serviceTier: d.serviceTier,
       learned: options.isNotEmpty || d.learned,
       models: options,
       modes: d.modes,
-      efforts: d.efforts,
+      efforts: efforts,
+      serviceTiers: serviceTiers,
       images: d.images,
       commands: d.commands,
     );
@@ -338,6 +395,10 @@ final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>
       }
     }
   }
+  final efforts = defaults.efforts.isNotEmpty ? defaults.efforts : agentKnownEfforts(view.backendId);
+  final serviceTiers = defaults.serviceTiers.isNotEmpty
+      ? defaults.serviceTiers
+      : agentKnownServiceTiers(view.backendId);
   return (
     view: view.withCapabilities(
       AgentSessionCapabilities(
@@ -346,7 +407,9 @@ final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>
         mode: defaults.mode,
         modes: defaults.modes,
         effort: defaults.effort,
-        efforts: defaults.efforts,
+        efforts: efforts,
+        serviceTier: defaults.serviceTier,
+        serviceTiers: serviceTiers,
       ),
     ),
     unknown: !learned,
@@ -366,6 +429,15 @@ Future<void> pickAgentEffort(WidgetRef ref, String? effort) {
   final view = ref.read(agentChatProvider);
   if (view.started) return ref.read(agentChatProvider.notifier).setEffort(effort);
   return ref.read(agentChatDefaultsProvider(view.backendId).notifier).pick(effort: effort);
+}
+
+/// As [pickAgentModel], for Codex processing speed tier (`fast` / `ultrafast` / null).
+Future<void> pickAgentServiceTier(WidgetRef ref, String? serviceTier) async {
+  final view = ref.read(agentChatProvider);
+  if (view.started) {
+    await ref.read(agentChatProvider.notifier).setServiceTier(serviceTier);
+  }
+  await ref.read(agentChatDefaultsProvider(view.backendId).notifier).pick(serviceTier: serviceTier);
 }
 
 /// As [pickAgentModel], for the permission mode.
