@@ -82,7 +82,7 @@ class AgentModelChip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final (name: label, :effort, :speed) = _modelLabel(l10n, ref.watch(agentChatControlsProvider).view);
-    final badge = [if (effort != null) effort, if (speed != null) speed].join(' · ');
+    final badge = [?effort, ?speed].join(' · ');
     final theme = Theme.of(context);
     final em = MediaQuery.textScalerOf(context).scale(13);
     void open() => unawaited(showAgentModelSheet(context));
@@ -96,7 +96,7 @@ class AgentModelChip extends ConsumerWidget {
         label: [
           l10n.viewModelLabel(label),
           if (effort != null) l10n.viewModelEffortLabel(effort),
-          if (speed != null) speed,
+          ?speed,
         ].join(l10n.viewListSeparator),
         button: true,
         onTap: open,
@@ -341,13 +341,13 @@ class AgentComposerModelPill extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final (:name, :effort, :speed) = _modelLabel(l10n, ref.watch(agentChatControlsProvider).view);
-    final tail = [if (effort != null) effort, if (speed != null) speed].join(' · ');
+    final tail = [?effort, ?speed].join(' · ');
     return ComposerFootPill(
       label: tail.isEmpty ? name : '$name · $tail',
       semanticsLabel: [
         l10n.viewModelLabel(name),
         if (effort != null) l10n.viewModelEffortLabel(effort),
-        if (speed != null) speed,
+        ?speed,
       ].join(l10n.viewListSeparator),
       onTap: () {
         Composer.prepareFooterAction(context);
