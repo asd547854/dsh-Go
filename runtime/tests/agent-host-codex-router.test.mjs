@@ -239,15 +239,24 @@ test('session-delete closes a live session first and archives it via backend cat
   assert.deepEqual(f.deleted, [{ sessionId: 't1', cwd: '/work' }]);
 });
 
-test('onlyBackends filters both backends list and channel targets to Codex only', async t => {
-  const f = fixture(t, { onlyBackends: ['codex'] });
-  const listReply = await f.run({ op: 'list' });
-  assert.equal(listReply.ok, true);
-  assert.deepEqual(listReply.result.backends.map(b => b.id), ['codex']);
+test('onlyBackends filters both backends list and channel targets cleanly', async t => {
+  const fCodex = fixture(t, { onlyBackends: ['codex'] });
+  const listCodex = await fCodex.run({ op: 'list' });
+  assert.equal(listCodex.ok, true);
+  assert.deepEqual(listCodex.result.backends.map(b => b.id), ['codex']);
 
-  const chReply = await f.run({ op: 'channels' });
-  assert.equal(chReply.ok, true);
-  assert.deepEqual(chReply.result.targets.map(target => target.backend), ['codex']);
+  const chCodex = await fCodex.run({ op: 'channels' });
+  assert.equal(chCodex.ok, true);
+  assert.deepEqual(chCodex.result.targets.map(target => target.backend), ['codex']);
+
+  const fBoth = fixture(t, { onlyBackends: ['codex', 'claude'] });
+  const listBoth = await fBoth.run({ op: 'list' });
+  assert.equal(listBoth.ok, true);
+  assert.deepEqual(listBoth.result.backends.map(b => b.id).sort(), ['claude', 'codex']);
+
+  const chBoth = await fBoth.run({ op: 'channels' });
+  assert.equal(chBoth.ok, true);
+  assert.deepEqual(chBoth.result.targets.map(target => target.backend).sort(), ['claude', 'codex']);
 });
 
 test('codex-router injects service_tier from prefs.json and strips stale service_tier when unset', async t => {

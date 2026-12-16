@@ -29,6 +29,8 @@ class KnownAgent {
   int get hashCode => Object.hash(id, label, signInMissing);
 }
 
+const _allowedAgents = {'codex', 'claude'};
+
 /// The installed agents of the active Host, as of the last detection.
 class KnownAgents extends Notifier<List<KnownAgent>> {
   late HostRef _host;
@@ -44,7 +46,7 @@ class KnownAgents extends Notifier<List<KnownAgent>> {
         if (stored == null || !ref.mounted || _host != host) return;
         state = [
           for (final row in jsonDecode(stored) as List)
-            if ((row as Map)['id'] == 'codex')
+            if (_allowedAgents.contains((row as Map)['id']))
               KnownAgent(
                 id: row['id'] as String,
                 label: row['label'] as String,
@@ -60,7 +62,8 @@ class KnownAgents extends Notifier<List<KnownAgent>> {
   void keep(List<AgentBackendInfo> backends) {
     final next = [
       for (final b in backends)
-        if (b.installed && b.id == 'codex') KnownAgent(id: b.id, label: b.label, signInMissing: b.signInMissing),
+        if (b.installed && _allowedAgents.contains(b.id))
+          KnownAgent(id: b.id, label: b.label, signInMissing: b.signInMissing),
     ];
     if (listEquals(next, state)) return;
     state = next;

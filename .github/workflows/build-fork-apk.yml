@@ -1,6 +1,8 @@
 name: Build Fork APK
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       coexist:
@@ -15,7 +17,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-fork-apk-${{ github.ref }}
@@ -126,8 +128,8 @@ jobs:
 
       - name: Build arm64 release APK
         env:
-          BUILD_NAME: ${{ inputs.build_name }}
-          COEXIST: ${{ inputs.coexist }}
+          BUILD_NAME: ${{ inputs.build_name || '2.0.0-custom' }}
+          COEXIST: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.coexist) || 'true' }}
         run: |
           set -euo pipefail
           args=(-f arm64 --no-companion --no-star --build-name "${BUILD_NAME:-2.0.0-custom}")
@@ -147,3 +149,19 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-arm64-release.apk
           retention-days: 14
           if-no-files-found: error
+
+      - name: Publish APK to latest-fork release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/dsh-go-fork-arm64.apk"
+          cp app/build/app/outputs/flutter-apk/app-arm64-release.apk "$apk"
+          notes="Automated signed arm64 fork build (${COMMIT_SHA:0:7})."
+          if gh release view latest-fork >/dev/null 2>&1; then
+            gh release upload latest-fork "$apk" --clobber
+            gh release edit latest-fork --target "$COMMIT_SHA" --notes "$notes"
+          else
+            gh release create latest-fork "$apk" --target "$COMMIT_SHA" --title "Latest Fork APK" --notes "$notes"
+          fi

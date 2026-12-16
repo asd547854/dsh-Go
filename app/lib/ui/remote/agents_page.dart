@@ -94,7 +94,7 @@ class AgentsPage extends ConsumerWidget {
     final installs = ref.watch(agentInstallsProvider);
     final main = [
       for (final b in backends)
-        if (b.id == 'codex') b,
+        if (b.id == 'codex' || b.id == 'claude') b,
     ];
     final ready = main.where((b) => agentBackendStatus(l10n, b).$1 == StatusTone.ok).length;
     void push(Route<void> route) => unawaited(Navigator.of(context).push(route));
