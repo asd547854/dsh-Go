@@ -44,11 +44,12 @@ class KnownAgents extends Notifier<List<KnownAgent>> {
         if (stored == null || !ref.mounted || _host != host) return;
         state = [
           for (final row in jsonDecode(stored) as List)
-            KnownAgent(
-              id: (row as Map)['id'] as String,
-              label: row['label'] as String,
-              signInMissing: row['signInMissing'] == true,
-            ),
+            if ((row as Map)['id'] == 'codex')
+              KnownAgent(
+                id: row['id'] as String,
+                label: row['label'] as String,
+                signInMissing: row['signInMissing'] == true,
+              ),
         ];
       } catch (_) {}
     }());
@@ -59,7 +60,7 @@ class KnownAgents extends Notifier<List<KnownAgent>> {
   void keep(List<AgentBackendInfo> backends) {
     final next = [
       for (final b in backends)
-        if (b.installed) KnownAgent(id: b.id, label: b.label, signInMissing: b.signInMissing),
+        if (b.installed && b.id == 'codex') KnownAgent(id: b.id, label: b.label, signInMissing: b.signInMissing),
     ];
     if (listEquals(next, state)) return;
     state = next;

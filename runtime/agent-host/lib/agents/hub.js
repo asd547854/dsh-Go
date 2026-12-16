@@ -100,6 +100,10 @@ export class AgentHub {
   #login = new AgentLogin({ onComplete: id => {
     this.#detected.delete(id);
     this.#catalogs.delete(id);
+    if (id === 'codex') {
+      void this.closeAll('codex').catch(() => {});
+      void this.#module?.then(loaded => loaded?.module?.closeAllCodexHubs?.()).catch(() => {});
+    }
   }, bundledClaude: () => bundledClaude(this.#dataRoot) });
   #reaper;
   #load;
@@ -110,10 +114,11 @@ export class AgentHub {
   #codexRouterOption;
   #codexRouter;
   #codexRouterStarting;
+  #onlyBackends;
   #disposed = false;
 
   /** `mcpServers(cwd, key)`: MCP servers a session opened in `cwd` gets (ask_dsh); `key` survives reopening it in this hub. */
-  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, load, mcpServers, codexRouter = false } = {}) {
+  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, load, mcpServers, codexRouter = false, onlyBackends = null } = {}) {
     // Native phone launchers set these paths; an observer's platform cannot identify this host.
     this.#phone = Boolean(process.env.DSH_GO_RUNTIME_ROOT?.trim() || process.env.DSH_GO_OHOS_NATIVE_LIBRARY_DIR?.trim());
     // The phone runtime is PRoot's pretend root inside the app's own sandbox. Claude Code
@@ -129,6 +134,7 @@ export class AgentHub {
     this.#load = load ?? (() => import(VENDOR.href));
     this.#mcpServers = mcpServers;
     this.#codexRouterOption = codexRouter;
+    this.#onlyBackends = Array.isArray(onlyBackends) ? new Set(onlyBackends) : null;
     this.#reaper = setInterval(() => this.#reap(), 60_000);
     this.#reaper.unref?.();
   }
@@ -136,8 +142,11 @@ export class AgentHub {
   async #backends() {
     this.#module ??= this.#load().then(async module => {
       this.#vendor = module;
-      useInstalledClaudeSdk(module, this.#dataRoot);
+      if (this.#onlyBackends === null || this.#onlyBackends.has('claude')) {
+        useInstalledClaudeSdk(module, this.#dataRoot);
+      }
       const agyEnv = () => agyApiKeyEnv(module, this.#dataDir('acp:agy'), this.#debug);
+      const custom = this.#onlyBackends !== null ? [] : await this.#custom.list();
       const specs = [...module.ACP_PRESETS.map(spec => spec.key !== 'agy' ? spec : {
         ...spec,
         env: {
@@ -145,8 +154,11 @@ export class AgentHub {
           // ACP catalogs retain this object; read the selected key when spawn copies it.
           get GEMINI_API_KEY() { return agyEnv().GEMINI_API_KEY ?? spec.env?.GEMINI_API_KEY ?? process.env.GEMINI_API_KEY; },
         },
-      }), ...await this.#custom.list()];
-      const backends = [module.claudeBackend, module.codexBackend, ...specs.map(spec => module.createAcpBackend(spec))];
+      }), ...custom];
+      const allBackends = [module.claudeBackend, module.codexBackend, ...specs.map(spec => module.createAcpBackend(spec))];
+      const backends = this.#onlyBackends === null
+        ? allBackends
+        : allBackends.filter(backend => this.#onlyBackends.has(backend.id));
       if (this.#codexRouterOption && !this.#disposed) {
         await this.#syncCodexRouter(module, { mode: 'sync' }).catch(error => {
           this.#logger?.warn?.(`agents: codex-router sync failed (${error?.message ?? error})`);
@@ -328,7 +340,7 @@ export class AgentHub {
   async channels() {
     return this.#channelOp(async (channels, backends) => ({
       channels: await channels.list(),
-      targets: CHANNEL_TARGETS.map(id => {
+      targets: CHANNEL_TARGETS.filter(id => backends.has(id)).map(id => {
         const detection = this.#detected.get(id)?.detection;
         return {
           backend: id, label: backends.get(id).descriptor.label, installed: detection?.installed ?? this.#login.installed(id),

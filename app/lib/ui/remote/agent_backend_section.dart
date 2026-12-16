@@ -38,7 +38,7 @@ class AgentBackendSection extends ConsumerWidget {
     // other ACP agents only once installed, the rest fold under 「更多」.
     final shown = [
       for (final b in backends)
-        if (!b.acp || b.id == 'acp:agy' || b.installed || b.id == choice) b,
+        if (b.id == 'codex') b,
     ];
     final installs = ref.watch(agentInstallsProvider);
 

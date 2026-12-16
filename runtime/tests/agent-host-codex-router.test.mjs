@@ -18,7 +18,7 @@ async function startMockUpstream(t, handler) {
   return `http://127.0.0.1:${server.address().port}/v1`;
 }
 
-function fixture(t, { routerPort = 0 } = {}) {
+function fixture(t, { routerPort = 0, onlyBackends = null } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-codex-router-'));
   const names = ['HOME', 'USERPROFILE', 'DSH_HOME', 'PI_CODING_AGENT_DIR'];
   const saved = Object.fromEntries(names.map(name => [name, process.env[name]]));
@@ -70,6 +70,7 @@ function fixture(t, { routerPort = 0 } = {}) {
   const hub = new AgentHub({
     dataRoot,
     codexRouter: { port: routerPort },
+    onlyBackends,
     load: async () => ({
       ...vendor,
       claudeBackend: stub('claude'),
@@ -236,4 +237,15 @@ test('session-delete closes a live session first and archives it via backend cat
   assert.deepEqual(del, { ok: true, result: {} });
   assert.equal(f.sessions[0].status, 'disposed');
   assert.deepEqual(f.deleted, [{ sessionId: 't1', cwd: '/work' }]);
+});
+
+test('onlyBackends filters both backends list and channel targets to Codex only', async t => {
+  const f = fixture(t, { onlyBackends: ['codex'] });
+  const listReply = await f.run({ op: 'list' });
+  assert.equal(listReply.ok, true);
+  assert.deepEqual(listReply.result.backends.map(b => b.id), ['codex']);
+
+  const chReply = await f.run({ op: 'channels' });
+  assert.equal(chReply.ok, true);
+  assert.deepEqual(chReply.result.targets.map(target => target.backend), ['codex']);
 });

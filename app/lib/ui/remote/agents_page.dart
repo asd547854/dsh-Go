@@ -43,7 +43,6 @@ import '../providers/provider_widgets.dart' show FormSmallButton, ProviderDot;
 import '../providers/providers_page.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
-import 'agent_custom_page.dart';
 import 'agent_host_card.dart';
 import 'agent_live_card.dart';
 import 'agent_settings_page.dart';
@@ -93,15 +92,9 @@ class AgentsPage extends ConsumerWidget {
 
     final choice = ref.watch(agentBackendChoiceProvider);
     final installs = ref.watch(agentInstallsProvider);
-    // The host sheet's split: the native adapters and agy first, other ACP
-    // agents with them once installed.
     final main = [
       for (final b in backends)
-        if (!b.acp || b.id == 'acp:agy' || b.installed || b.id == choice) b,
-    ];
-    final more = [
-      for (final b in backends)
-        if (!main.contains(b)) b,
+        if (b.id == 'codex') b,
     ];
     final ready = main.where((b) => agentBackendStatus(l10n, b).$1 == StatusTone.ok).length;
     void push(Route<void> route) => unawaited(Navigator.of(context).push(route));
@@ -176,19 +169,6 @@ class AgentsPage extends ConsumerWidget {
               onTap: () => push(MaterialPageRoute<void>(builder: (_) => const ProvidersPage())),
             ),
             for (final backend in main) row(backend),
-          ],
-        ),
-        const SizedBox(height: 24),
-        ListPageCard(
-          title: l10n.agentBackendMore,
-          children: [
-            for (final backend in more) row(backend),
-            ListPageRow(
-              leading: const AgentMark.icon(AppIcons.configure),
-              title: l10n.agentCustomTitle,
-              subtitle: l10n.agentCustomEntryHint,
-              onTap: () => push(AgentCustomAgentsPage.route()),
-            ),
           ],
         ),
         FeatureNote(l10n.agentsNote),

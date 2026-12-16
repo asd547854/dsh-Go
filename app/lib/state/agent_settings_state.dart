@@ -319,14 +319,22 @@ final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>
   var learned = defaults.learned;
   if (view.backendId == 'codex') {
     final channels = ref.watch(modelChannelsProvider).value;
-    if (codexUsesChannels(channels)) {
-      final channelModels = codexChannelModelOptions(channels);
-      if (channelModels.isNotEmpty) {
-        models = channelModels;
-        if (model == null || !channelModels.any((o) => o.id == model)) {
-          model = channelModels.first.id;
-        }
-        learned = true;
+    final channelModels = codexUsesChannels(channels) ? codexChannelModelOptions(channels) : const <AgentOption>[];
+    if (channelModels.isNotEmpty) {
+      models = channelModels;
+      if (model == null || !channelModels.any((o) => o.id == model)) {
+        model = channelModels.first.id;
+      }
+      learned = true;
+    } else {
+      final codex = ref.watch(
+        agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == 'codex').firstOrNull),
+      );
+      final accountSignedIn = codex != null && codex.auth == 'ok' && codex.apiKey == null;
+      if (!accountSignedIn) {
+        models = const [];
+        model = null;
+        learned = false;
       }
     }
   }

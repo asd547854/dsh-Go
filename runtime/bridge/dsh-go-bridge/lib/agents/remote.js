@@ -68,7 +68,7 @@ export function mountAgentHost(ctx, { hub: injected, mcpServers } = {}) {
   const getHub = () => {
     if (disposed) throw new AgentError('disposed', 'agent hub is closed');
     return hub ??= new AgentHub({
-      dataRoot: join(process.env.DSH_HOME?.trim() || join(homedir(), '.dsh'), 'dsh-go', 'agents'), logger: ctx.logger, mcpServers, codexRouter: true,
+      dataRoot: join(process.env.DSH_HOME?.trim() || join(homedir(), '.dsh'), 'dsh-go', 'agents'), logger: ctx.logger, mcpServers, codexRouter: true, onlyBackends: ['codex'],
     });
   };
   ctx.provide(SERVICE, createAgentRemote(ctx, { getHub }));

@@ -52,7 +52,7 @@ export async function startAgentHost({ host = '127.0.0.1', port = 0, dataRoot = 
       return cookie.startsWith(`${COOKIE}=`) && matches(cookie.slice(COOKIE.length + 1));
     });
   const diagnosticLog = createDiagnosticLog(dataRoot, logger);
-  const hub = new AgentHub({ dataRoot, logger: diagnosticLog, appVersion: VERSION, mcpServers: dshMcpServers, codexRouter: true });
+  const hub = new AgentHub({ dataRoot, logger: diagnosticLog, appVersion: VERSION, mcpServers: dshMcpServers, codexRouter: true, onlyBackends: ['codex'] });
   const routes = createAgentRoutes({ send, getHub: () => hub });
   const startedAt = Date.now();
   let closing, release, restarting;

@@ -310,10 +310,18 @@ class _NewChatDefaults extends ConsumerWidget {
     final channelModels = backendId == 'codex' && codexUsesChannels(channels)
         ? codexChannelModelOptions(channels)
         : const <AgentOption>[];
-    final models = channelModels.isNotEmpty ? channelModels : defaults.models;
-    final learned = defaults.learned || channelModels.isNotEmpty;
-    final model = defaults.model != null && (models.isEmpty || models.any((o) => o.id == defaults.model))
-        ? defaults.model
+    final codex = backendId == 'codex'
+        ? ref.watch(agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == 'codex').firstOrNull))
+        : null;
+    final codexAccountSignedIn = codex != null && codex.auth == 'ok' && codex.apiKey == null;
+    final gateBuiltin = backendId == 'codex' && channelModels.isEmpty && !codexAccountSignedIn;
+    final models = channelModels.isNotEmpty
+        ? channelModels
+        : (gateBuiltin ? const <AgentOption>[] : defaults.models);
+    final learned = channelModels.isNotEmpty || (!gateBuiltin && defaults.learned);
+    final rawModel = gateBuiltin ? null : defaults.model;
+    final model = rawModel != null && (models.isEmpty || models.any((o) => o.id == rawModel))
+        ? rawModel
         : models.firstOrNull?.id;
     if (learned && models.isEmpty && defaults.modes.isEmpty && defaults.efforts.isEmpty) {
       return const SizedBox.shrink();

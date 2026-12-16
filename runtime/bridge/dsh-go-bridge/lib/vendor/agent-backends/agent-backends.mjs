@@ -22664,13 +22664,21 @@ function createCodexControls(deps) {
       catalog.rows = void 0;
       throw error;
     });
-    rows = await catalog.rows;
     const mappedList = deps.mappedModels?.() ?? [];
-    if (mappedList.length > 0) return mappedList;
-    const options = rows.filter((row) => row.hidden !== true).flatMap((row) => {
-      const id = str3(row.model) ?? str3(row.id);
-      return id === void 0 ? [] : [{ id, label: str3(row.displayName) ?? id, ...str3(row.description) === void 0 ? {} : { description: str3(row.description) } }];
-    });
+    const allowBuiltin = deps.allowBuiltinModels ? deps.allowBuiltinModels() : true;
+    try {
+      rows = await catalog.rows;
+    } catch (error) {
+      if (mappedList.length === 0 && allowBuiltin) throw error;
+      rows = [];
+    }
+    const options = allowBuiltin
+      ? rows.filter((row) => row.hidden !== true).flatMap((row) => {
+          const id = str3(row.model) ?? str3(row.id);
+          return id === void 0 ? [] : [{ id, label: str3(row.displayName) ?? id, ...str3(row.description) === void 0 ? {} : { description: str3(row.description) } }];
+        })
+      : [];
+    for (const mapped of mappedList) if (!options.some((option) => option.id === mapped.id)) options.push(mapped);
     return options;
   };
   const currentRow = () => rows?.find((row) => row.model === settings.model || row.id === settings.model);
@@ -24779,6 +24787,7 @@ async function openCodexSession(deps) {
     debug,
     ...deps.auth === void 0 ? {} : { account: () => deps.auth.account() },
     mappedModels: () => Object.entries(channelModels).map(([id, actual]) => ({ id, label: actual })),
+    allowBuiltinModels: () => deps.auth?.source === "codex-login" || deps.auth?.source === "dsh-auth",
     actualModel
   });
   const sideQueries = createCodexSideQuery({ hub, settings, cwd: opened.cwd, clock, threadId: () => threadId, closed: () => disposing || permanentlyLost, debug });
