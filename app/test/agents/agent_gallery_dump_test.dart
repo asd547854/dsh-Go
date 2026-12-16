@@ -781,6 +781,9 @@ class _FakeAgentChat extends AgentChatController {
   Future<void> setEffort(String? effort) async {}
 
   @override
+  Future<void> setServiceTier(String? serviceTier) async {}
+
+  @override
   Future<void> newChat() async {}
 
   @override
@@ -884,7 +887,7 @@ class _FixedDefaults extends AgentChatDefaultsController {
   AgentChatDefaults build() => _defaultsOf(_id);
 
   @override
-  Future<void> pick({Object? model, Object? mode, Object? effort}) async {}
+  Future<void> pick({Object? model, Object? mode, Object? effort, Object? serviceTier}) async {}
 
   @override
   Future<void> learn(AgentSessionCapabilities caps) async {}
