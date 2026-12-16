@@ -18,6 +18,7 @@ import '../l10n/l10n.dart';
 import 'agent_backend_state.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
+import 'model_channels_state.dart';
 
 /// [backend]'s saved API keys on the active Host; null without a connection,
 /// or from a Host that predates API keys.
@@ -252,6 +253,40 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
     ),
   );
 
+  /// Immediately synchronizes Codex's cached model list from the Host's model channels
+  /// so model pickers update without waiting for a new session to start.
+  Future<void> syncCodexChannelModels(ModelChannels? all, {String? preferredModel}) => _update((d) {
+    if (!codexUsesChannels(all)) {
+      return AgentChatDefaults(
+        model: null,
+        mode: d.mode,
+        effort: d.effort,
+        learned: false,
+        models: const [],
+        modes: d.modes,
+        efforts: d.efforts,
+        images: d.images,
+        commands: d.commands,
+      );
+    }
+    final options = codexChannelModelOptions(all);
+    final validIds = {for (final option in options) option.id};
+    final nextModel = preferredModel != null && validIds.contains(preferredModel)
+        ? preferredModel
+        : (d.model != null && validIds.contains(d.model) ? d.model : options.firstOrNull?.id);
+    return AgentChatDefaults(
+      model: nextModel,
+      mode: d.mode,
+      effort: d.effort,
+      learned: options.isNotEmpty || d.learned,
+      models: options,
+      modes: d.modes,
+      efforts: d.efforts,
+      images: d.images,
+      commands: d.commands,
+    );
+  });
+
   /// Read, change and write against storage, not [state], which may not have
   /// loaded yet.
   Future<void> _update(AgentChatDefaults Function(AgentChatDefaults) change) async {
@@ -279,18 +314,34 @@ final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>
   final view = ref.watch(agentChatProvider);
   if (view.started) return (view: view, unknown: false);
   final defaults = ref.watch(agentChatDefaultsProvider(view.backendId));
+  var models = defaults.models;
+  var model = defaults.model;
+  var learned = defaults.learned;
+  if (view.backendId == 'codex') {
+    final channels = ref.watch(modelChannelsProvider).value;
+    if (codexUsesChannels(channels)) {
+      final channelModels = codexChannelModelOptions(channels);
+      if (channelModels.isNotEmpty) {
+        models = channelModels;
+        if (model == null || !channelModels.any((o) => o.id == model)) {
+          model = channelModels.first.id;
+        }
+        learned = true;
+      }
+    }
+  }
   return (
     view: view.withCapabilities(
       AgentSessionCapabilities(
-        model: defaults.model,
-        models: defaults.models,
+        model: model,
+        models: models,
         mode: defaults.mode,
         modes: defaults.modes,
         effort: defaults.effort,
         efforts: defaults.efforts,
       ),
     ),
-    unknown: !defaults.learned,
+    unknown: !learned,
   );
 });
 

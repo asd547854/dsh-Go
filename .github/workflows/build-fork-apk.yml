@@ -1,0 +1,117 @@
+name: Build Fork APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      coexist:
+        description: 'Install side-by-side with official DSH Go (--run / DSH Run)'
+        required: false
+        default: true
+        type: boolean
+      build_name:
+        description: 'APK versionName'
+        required: false
+        default: '2.0.0-custom'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-fork-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.47.7
+  NODE_VERSION: 24.22.3
+  TZ: Asia/Shanghai
+  GRADLE_OPTS: -Xmx2560m -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=2
+
+jobs:
+  build:
+    name: Build arm64 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install Android NDK for tawcroot
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("runtime/tawcroot/source.json"))["ndkVersion"])')
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install "ndk;$version" "platforms;android-36" "build-tools;36.0.0"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$version" >> "$GITHUB_ENV"
+
+      - name: Restore the runtime download cache
+        id: runtime-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: runtime/.cache
+          key: runtime-downloads-v1-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
+          restore-keys: runtime-downloads-v1-
+
+      - name: Build and verify the arm64 runtime
+        run: |
+          set -euo pipefail
+          bash runtime/build-runtime.sh arm64-v8a
+          python3 -I tooling/check_runtime_bundle.py arm64
+
+      - name: Save the runtime download cache
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: runtime/.cache
+          key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
+
+      - name: Cache pub packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.pub-cache
+          key: pub-cache-${{ runner.os }}-${{ runner.arch }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('app/pubspec.lock', 'packages/*/pubspec.lock') }}
+          restore-keys: |
+            pub-cache-${{ runner.os }}-${{ runner.arch }}-${{ env.FLUTTER_VERSION }}-
+
+      - name: Analyze Dart and Flutter packages
+        run: |
+          set -euo pipefail
+          (cd packages/dsh_client && PUB_HOSTED_URL=https://pub.flutter-io.cn dart pub get --enforce-lockfile && dart analyze)
+          (cd app && flutter pub get --enforce-lockfile && flutter analyze --no-pub)
+
+      - name: Build arm64 release APK
+        env:
+          BUILD_NAME: ${{ inputs.build_name }}
+          COEXIST: ${{ inputs.coexist }}
+        run: |
+          set -euo pipefail
+          args=(-f arm64 --no-companion --no-star --build-name "${BUILD_NAME:-2.0.0-custom}")
+          if [ "$COEXIST" = "true" ]; then
+            args+=(--run)
+          fi
+          bash tooling/build-apk.sh "${args[@]}"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dsh-go-arm64-apk
+          path: app/build/app/outputs/flutter-apk/app-arm64-release.apk
+          retention-days: 14
+          if-no-files-found: error

@@ -38,6 +38,7 @@ import { createHandoff } from './handoff.js';
 import { decodeImages, imageLimits, StagedImages } from './image-input.js';
 import { AgentLogin } from './login.js';
 import { CHANNEL_TARGETS, ModelChannels, listChannelModels } from './channels.js';
+import { codexModelKey, startCodexRouter } from './codex-router.js';
 import { SessionCost } from './session-cost.js';
 import { SessionSettings } from './session-settings.js';
 import { FileUploads } from './file-upload.js';
@@ -106,10 +107,13 @@ export class AgentHub {
   #mcpKeys = new Map(); // hub key -> the MCP key its reopened sessions keep
   #channels;
   #channelOps = Promise.resolve(); // one channel change at a time: each reads, then writes, several stores
+  #codexRouterOption;
+  #codexRouter;
+  #codexRouterStarting;
   #disposed = false;
 
   /** `mcpServers(cwd, key)`: MCP servers a session opened in `cwd` gets (ask_dsh); `key` survives reopening it in this hub. */
-  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, load, mcpServers } = {}) {
+  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, load, mcpServers, codexRouter = false } = {}) {
     // Native phone launchers set these paths; an observer's platform cannot identify this host.
     this.#phone = Boolean(process.env.DSH_GO_RUNTIME_ROOT?.trim() || process.env.DSH_GO_OHOS_NATIVE_LIBRARY_DIR?.trim());
     // The phone runtime is PRoot's pretend root inside the app's own sandbox. Claude Code
@@ -124,6 +128,7 @@ export class AgentHub {
     this.#settings = new SessionSettings(dataRoot, { idleMinutes: this.#idleMs / 60_000, maxLive: this.#maxLive });
     this.#load = load ?? (() => import(VENDOR.href));
     this.#mcpServers = mcpServers;
+    this.#codexRouterOption = codexRouter;
     this.#reaper = setInterval(() => this.#reap(), 60_000);
     this.#reaper.unref?.();
   }
@@ -142,6 +147,11 @@ export class AgentHub {
         },
       }), ...await this.#custom.list()];
       const backends = [module.claudeBackend, module.codexBackend, ...specs.map(spec => module.createAcpBackend(spec))];
+      if (this.#codexRouterOption && !this.#disposed) {
+        await this.#syncCodexRouter(module, { mode: 'sync' }).catch(error => {
+          this.#logger?.warn?.(`agents: codex-router sync failed (${error?.message ?? error})`);
+        });
+      }
       return { module, backends: new Map(backends.map(backend => [backend.id, backend])) };
     }).catch(error => {
       this.#module = undefined;
@@ -261,11 +271,56 @@ export class AgentHub {
     return this.#changeApiKeys(backendId, (module, dir) => removeApiKey(module, backendId, dir, id, this.#debug));
   }
 
+  async #ensureCodexRouter(module) {
+    if (!this.#codexRouterOption || this.#disposed) return null;
+    if (this.#codexRouter) {
+      await this.#codexRouter.ready;
+      return this.#codexRouter;
+    }
+    this.#codexRouterStarting ??= (async () => {
+      const port = typeof this.#codexRouterOption === 'object' && this.#codexRouterOption !== null
+        ? this.#codexRouterOption.port
+        : undefined;
+      const router = startCodexRouter({
+        getModule: async () => module ?? this.#vendor ?? (await this.#backends()).module,
+        dataRoot: this.#dataRoot,
+        ...(port === undefined ? {} : { port }),
+        logger: this.#logger,
+        debug: this.#debug,
+      });
+      await router.ready;
+      if (this.#disposed) {
+        await router.close();
+        return null;
+      }
+      this.#codexRouter = router;
+      return router;
+    })().catch(error => {
+      this.#codexRouterStarting = undefined;
+      throw error;
+    });
+    return this.#codexRouterStarting;
+  }
+
+  async #syncCodexRouter(module, opts = {}) {
+    const router = await this.#ensureCodexRouter(module);
+    if (!router) return null;
+    return router.sync({ module, ...opts });
+  }
+
   async #changeApiKeys(backendId, change) {
-    const result = change((await this.#backends()).module, this.#dataDir(backendId));
+    const { module } = await this.#backends();
+    const result = change(module, this.#dataDir(backendId));
     // Detection read the route this change replaced.
     this.#detected.delete(backendId);
     this.#catalogs.delete(backendId);
+    if (backendId === 'codex') {
+      if (this.#codexRouterOption) {
+        await this.#syncCodexRouter(module, { mode: result.active === null ? 'deactivate' : 'sync' }).catch(() => {});
+      }
+      await this.closeAll('codex').catch(() => {});
+      await module.closeAllCodexHubs?.().catch(() => {});
+    }
     return result;
   }
 
@@ -283,11 +338,44 @@ export class AgentHub {
     }));
   }
 
-  saveChannel(raw) { return this.#changeChannels(channels => channels.save(raw)); }
+  saveChannel(raw) {
+    const isNew = raw?.channelId === undefined;
+    return this.#changeChannels(async (channels, backends, module) => {
+      const res = await channels.save(raw);
+      if (this.#codexRouterOption) {
+        const ch = res.channel;
+        const hasCodex = typeof ch.endpoints?.responses === 'string' && ch.endpoints.responses.trim() !== '' && ch.models.length > 0;
+        await this.#syncCodexRouter(module, { mode: isNew && hasCodex ? 'activate' : 'sync' });
+        if (hasCodex) return channels.viewOf(ch.id);
+      }
+      return res;
+    });
+  }
 
-  useChannel(id, backendId, on) { return this.#changeChannels(channels => channels.use(id, backendId, on)); }
+  useChannel(id, backendId, on) {
+    return this.#changeChannels(async (channels, backends, module) => {
+      const res = await channels.use(id, backendId, on);
+      if (this.#codexRouterOption && backendId === 'codex') {
+        if (on) {
+          const ch = res.channel;
+          const preferredModel = ch.models?.[0] ? codexModelKey(ch.name, ch.models[0]) : undefined;
+          await this.#syncCodexRouter(module, { mode: 'activate', preferredModel });
+        } else {
+          await this.#syncCodexRouter(module, { mode: 'deactivate' });
+        }
+        return channels.viewOf(id);
+      }
+      return res;
+    });
+  }
 
-  removeChannel(id) { return this.#changeChannels(channels => channels.remove(id)); }
+  removeChannel(id) {
+    return this.#changeChannels(async (channels, backends, module) => {
+      const res = await channels.remove(id);
+      if (this.#codexRouterOption) await this.#syncCodexRouter(module, { mode: 'sync' });
+      return res;
+    });
+  }
 
   channelDsh(id, route) { return this.#channelOp(channels => channels.dsh(id, route)); }
 
@@ -302,7 +390,7 @@ export class AgentHub {
       this.#channels ??= new ModelChannels({
         module, file: join(this.#dataRoot, 'model-channels.json'), dirOf: id => this.#dataDir(id), debug: this.#debug, login: this.#login,
       });
-      return run(this.#channels, backends);
+      return run(this.#channels, backends, module);
     });
     this.#channelOps = op.catch(() => {});
     return op;
@@ -316,6 +404,9 @@ export class AgentHub {
         this.#detected.delete(id);
         this.#catalogs.delete(id);
       }
+      await this.closeAll('codex').catch(() => {});
+      const loaded = await this.#module?.catch(() => undefined);
+      await loaded?.module?.closeAllCodexHubs?.().catch(() => {});
     }
   }
 
@@ -370,6 +461,20 @@ export class AgentHub {
       events: preview.events.map(event => (IMAGE_EVENTS.has(event.type) && event.images?.length ? { ...event, images: event.images.map(imageOf) } : event)),
       hasEarlier: preview.hasEarlier,
     };
+  }
+
+  /** Closes any live copy of a session and deletes/archives it through its backend catalog. */
+  async deleteSession(backendId, sessionId, { cwd } = {}) {
+    const backend = (await this.#backends()).backends.get(backendId);
+    if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+    if (backend === undefined) throw new AgentError('unknown-backend', `unknown backend ${backendId}`);
+    if (typeof backend.catalog?.delete !== 'function') {
+      throw new AgentError('unsupported', `${backendId} cannot delete saved sessions`);
+    }
+    await this.close(`${backendId}/${sessionId}`);
+    await backend.catalog.delete(sessionId, cwd);
+    this.#catalogs.delete(backendId);
+    return {};
   }
 
   /** The backend's own session catalog (resume picker), when it has one. */
@@ -896,7 +1001,14 @@ export class AgentHub {
     this.#catalogs.clear();
     clearInterval(this.#reaper);
     this.#stopInstall.abort();
-    await Promise.all([this.#opening, this.#channelOps, this.#settings.pending, ...this.#detecting, ...this.#querying, ...[...this.#installing.values()].map(job => job.promise.catch(() => {})), this.#login.dispose(), ...[...this.#live.keys()].map(key => this.close(key))]);
+    await Promise.all([
+      this.#opening, this.#channelOps, this.#settings.pending,
+      this.#codexRouterStarting?.catch(() => {}),
+      ...this.#detecting, ...this.#querying,
+      ...[...this.#installing.values()].map(job => job.promise.catch(() => {})),
+      this.#login.dispose(), ...[...this.#live.keys()].map(key => this.close(key)),
+    ]);
+    await this.#codexRouter?.close();
     await Promise.all(this.#closing);
     await Promise.all([...this.#uncleaned].map(staged => staged.dispose()));
     const loaded = await this.#module?.catch(() => undefined);

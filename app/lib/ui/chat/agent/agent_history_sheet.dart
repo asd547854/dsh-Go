@@ -8,8 +8,10 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_backend_state.dart';
+import '../../bots/bot_sheets.dart' show confirmDelete;
 import '../../common/app_sheet.dart';
 import '../../common/empty_view.dart';
 import '../../common/sheet_title_bar.dart';
@@ -49,6 +51,26 @@ class AgentHistorySheet extends ConsumerStatefulWidget {
 }
 
 class _AgentHistorySheetState extends ConsumerState<AgentHistorySheet> {
+  Future<void> _confirmDelete(AgentSessionRow row) async {
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final title = row.session.title.isEmpty ? l10n.commonNewChat : row.session.title;
+    final ok = await confirmDelete(
+      context,
+      title: l10n.shellDeleteChatConfirmation(title),
+      body: l10n.commonDelete,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await ref.read(agentSessionsProvider(null).notifier).deleteSession(row.session);
+      Feel.finished();
+    } catch (_) {
+      if (mounted) {
+        messenger?.showSnackBar(SnackBar(content: Text(l10n.shellDeleteFailed)));
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -82,6 +104,7 @@ class _AgentHistorySheetState extends ConsumerState<AgentHistorySheet> {
                 },
                 value: row.running ? const StatusDot(tone: StatusTone.busy, size: 7) : null,
                 onTap: () => widget.onPick(row.session),
+                onLongPress: () => unawaited(_confirmDelete(row)),
               ),
           ],
         ),

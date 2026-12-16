@@ -306,7 +306,16 @@ class _NewChatDefaults extends ConsumerWidget {
     final l10n = context.l10n;
     final defaults = ref.watch(agentChatDefaultsProvider(backendId));
     final controller = ref.read(agentChatDefaultsProvider(backendId).notifier);
-    if (defaults.learned && defaults.models.isEmpty && defaults.modes.isEmpty && defaults.efforts.isEmpty) {
+    final channels = backendId == 'codex' ? ref.watch(modelChannelsProvider).value : null;
+    final channelModels = backendId == 'codex' && codexUsesChannels(channels)
+        ? codexChannelModelOptions(channels)
+        : const <AgentOption>[];
+    final models = channelModels.isNotEmpty ? channelModels : defaults.models;
+    final learned = defaults.learned || channelModels.isNotEmpty;
+    final model = defaults.model != null && (models.isEmpty || models.any((o) => o.id == defaults.model))
+        ? defaults.model
+        : models.firstOrNull?.id;
+    if (learned && models.isEmpty && defaults.modes.isEmpty && defaults.efforts.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -353,7 +362,7 @@ class _NewChatDefaults extends ConsumerWidget {
           ListPageCard(
             title: l10n.agentSettingsDefaults,
             children: [
-              if (!defaults.learned)
+              if (!learned)
                 ListPageRow(
                   icon: AppIcons.model,
                   iconColor: DshColors.of(context).textTertiary,
@@ -362,17 +371,17 @@ class _NewChatDefaults extends ConsumerWidget {
                       : l10n.agentSettingsDefaultsUnknownModels,
                   subtitle: l10n.agentSettingsDefaultsLater,
                 ),
-              if (defaults.models.isNotEmpty)
+              if (models.isNotEmpty)
                 ListPageRow(
                   icon: AppIcons.model,
                   title: l10n.agentControlModel,
-                  value: valueOf(defaults.model, defaults.models, (id, name) => name ?? agentShortModel(id) ?? id),
+                  value: valueOf(model, models, (id, name) => name ?? agentShortModel(id) ?? id),
                   onTap: () => pick(
                     title: l10n.agentControlModel,
-                    options: defaults.models,
-                    current: defaults.model,
+                    options: models,
+                    current: model,
                     labelOf: (o) => o.label,
-                    onPicked: (model) => unawaited(controller.pick(model: model)),
+                    onPicked: (pickedModel) => unawaited(controller.pick(model: pickedModel)),
                   ),
                 ),
               if (defaults.efforts.isNotEmpty)

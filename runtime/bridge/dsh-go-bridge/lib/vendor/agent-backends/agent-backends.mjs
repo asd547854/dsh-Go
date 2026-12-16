@@ -22665,11 +22665,12 @@ function createCodexControls(deps) {
       throw error;
     });
     rows = await catalog.rows;
+    const mappedList = deps.mappedModels?.() ?? [];
+    if (mappedList.length > 0) return mappedList;
     const options = rows.filter((row) => row.hidden !== true).flatMap((row) => {
       const id = str3(row.model) ?? str3(row.id);
       return id === void 0 ? [] : [{ id, label: str3(row.displayName) ?? id, ...str3(row.description) === void 0 ? {} : { description: str3(row.description) } }];
     });
-    for (const mapped of deps.mappedModels?.() ?? []) if (!options.some((option) => option.id === mapped.id)) options.push(mapped);
     return options;
   };
   const currentRow = () => rows?.find((row) => row.model === settings.model || row.id === settings.model);

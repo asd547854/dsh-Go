@@ -9,10 +9,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_backend_state.dart';
+import '../../../state/agent_transcript_cache.dart';
 import '../../../state/connection_state.dart';
 import '../../../state/hosts_state.dart';
 import '../../../state/session_search.dart' show folderLabel;
 import '../../../state/workspaces_state.dart';
+import '../../bots/bot_sheets.dart' show confirmDelete;
 import '../../common/empty_view.dart';
 import '../../common/pressable.dart';
 import '../../common/status_dot.dart';
@@ -74,6 +76,7 @@ class AgentSessionsController extends Notifier<AgentSessionsState> {
 
   /// The list this build is of (null: there is none to read), and where it
   /// is kept.
+  HostRef? _host;
   String? _id;
   String _prefName = '';
   DshClient? _client;
@@ -88,6 +91,7 @@ class AgentSessionsController extends Notifier<AgentSessionsState> {
     final host = ref.watch(activeHostProvider);
     ref.onDispose(() => _soon?.cancel());
     _asking = null;
+    _host = host;
     _client = connection?.client;
     _backend = backend ?? '';
     if (connection == null || backend == null) {
@@ -145,6 +149,48 @@ class AgentSessionsController extends Notifier<AgentSessionsState> {
 
   /// A turn ended with the list out of sight: it is read when next shown.
   void markStale() => _askedAt.remove(_id);
+
+  /// Deletes (or archives, for Codex) [session] on the Host and removes it
+  /// from cached lists and the active conversation if currently open.
+  Future<void> deleteSession(AgentSessionSummary session) async {
+    final client = _client;
+    final backend = _backend;
+    final host = _host;
+    if (client == null || backend.isEmpty || host == null) return;
+    final channel = client.openAgentChannel();
+    try {
+      await channel.deleteSession(
+        backend,
+        session.id,
+        cwd: session.cwd.isEmpty ? null : session.cwd,
+      );
+    } finally {
+      unawaited(channel.dispose());
+    }
+    if (!ref.mounted) return;
+    final prefix = '$_prefName\n';
+    for (final key in _memory.keys.toList()) {
+      if (key == _id || key.startsWith(prefix)) {
+        _memory[key] = [
+          for (final item in _memory[key]!)
+            if (item.id != session.id) item,
+        ];
+        _askedAt.remove(key);
+      }
+    }
+    ref.read(agentTranscriptCacheProvider).drop('${host.kind.name}.${host.id}', '$backend/${session.id}');
+    final updated = [
+      for (final item in state.sessions)
+        if (item.id != session.id) item,
+    ];
+    state = AgentSessionsState(sessions: updated, loaded: true, refreshing: state.refreshing);
+    unawaited(_keep(updated));
+    if (ref.read(agentChatProvider).sessionId == session.id) {
+      unawaited(ref.read(agentChatProvider.notifier).newChat());
+    }
+    ref.read(agentBackendsRefreshProvider.notifier).refresh();
+    ref.invalidate(agentSessionsProvider);
+  }
 
   Future<void> _ask() async {
     final id = _id;
@@ -281,6 +327,26 @@ class _AgentSessionDrawerListState extends ConsumerState<AgentSessionDrawerList>
   bool _shown = false;
   Object? _list;
 
+  Future<void> _confirmDelete(String? cwd, AgentSessionRow row) async {
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final title = row.session.title.isEmpty ? l10n.commonNewChat : row.session.title;
+    final ok = await confirmDelete(
+      context,
+      title: l10n.shellDeleteChatConfirmation(title),
+      body: l10n.commonDelete,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await ref.read(agentSessionsProvider(cwd).notifier).deleteSession(row.session);
+      Feel.finished();
+    } catch (_) {
+      if (mounted) {
+        messenger?.showSnackBar(SnackBar(content: Text(l10n.shellDeleteFailed)));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -341,6 +407,7 @@ class _AgentSessionDrawerListState extends ConsumerState<AgentSessionDrawerList>
                 if (!row.current) unawaited(ref.read(agentChatProvider.notifier).resume(row.session));
                 widget.onClose();
               },
+              onLongPress: () => unawaited(_confirmDelete(cwd, row)),
             ),
         ],
       ),
@@ -357,10 +424,11 @@ String agentSessionDetail(AgentSessionSummary session, {bool folder = true, bool
 /// One of an agent's sessions in the drawer: [SessionTile]'s row with a quiet
 /// line under the title (时间 · 文件夹).
 class AgentSessionTile extends StatelessWidget {
-  const AgentSessionTile({super.key, required this.row, required this.onTap, this.folder = true});
+  const AgentSessionTile({super.key, required this.row, required this.onTap, this.onLongPress, this.folder = true});
 
   final AgentSessionRow row;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   /// Whether the second line names the folder.
   final bool folder;
@@ -376,6 +444,7 @@ class AgentSessionTile extends StatelessWidget {
     final title = row.session.title.isEmpty ? l10n.commonNewChat : row.session.title;
     final detail = agentSessionDetail(row.session, folder: folder);
     final tap = feelTap(onTap);
+    final press = feelPress(onLongPress);
     return Semantics(
       selected: row.current,
       label: [
@@ -385,6 +454,7 @@ class AgentSessionTile extends StatelessWidget {
       ].join(l10n.shellSemanticsSeparator),
       button: true,
       onTap: tap,
+      onLongPress: press,
       excludeSemantics: true,
       child: Pressable(
         scale: 0.985,
@@ -393,6 +463,8 @@ class AgentSessionTile extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: tap,
+            onLongPress: press,
+            enableFeedback: press == null,
             customBorder: shape,
             // Ink, so the splash draws over the fill; the fill fades in and out.
             child: TweenAnimationBuilder<double>(

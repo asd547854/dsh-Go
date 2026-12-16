@@ -14,8 +14,9 @@
 import { readFileSync } from 'node:fs';
 import { AgentError } from './errors.js';
 import {
-  apiKeyRows, checkedKey, checkedUrl, piFile, piKey, putApiKey, putPiEndpoint, readPiJson, removeApiKey, storeFailed, writeJson,
+  apiKeyRows, checkedKey, checkedUrl, piFile, piKey, putApiKey, putPiEndpoint, readPiJson, removeApiKey, storeFailed, useApiKey, writeJson,
 } from './api-keys.js';
+import { CODEX_ROUTER_ID } from './codex-router.js';
 
 const ONE_ROUTE = ['claude', 'codex', 'acp:agy'];
 export const CHANNEL_TARGETS = [...ONE_ROUTE, 'acp:pi'];
@@ -53,9 +54,14 @@ const fitsOf = (channel, offers) => [
 const piSignedIn = (channel, key, auth) => channel.piProvider !== undefined
   && auth[channel.piProvider]?.type === 'api_key' && auth[channel.piProvider].key === piKey(key);
 
+const codexRoutable = channel => typeof channel.endpoints?.responses === 'string'
+  && channel.endpoints.responses.trim() !== '' && Array.isArray(channel.models) && channel.models.length > 0;
+
 const usesOf = (channel, key, { rows, auth }) => CHANNEL_TARGETS.filter(backend => (backend === 'acp:pi'
   ? rows[backend].keys.some(row => row.id === nativeId(channel, backend)) || piSignedIn(channel, key, auth)
-  : rows[backend].active === nativeId(channel, backend)));
+  : backend === 'codex' && rows.codex.active === CODEX_ROUTER_ID
+    ? codexRoutable(channel)
+    : rows[backend].active === nativeId(channel, backend)));
 
 /** The addresses the App sent, checked; an empty Gemini address stays empty. */
 function endpointsOf(module, endpoints) {
@@ -270,7 +276,7 @@ export class ModelChannels {
   async #apply(backend, channel, key, offers) {
     if (backend !== 'acp:pi') {
       putApiKey(this.#module, backend, this.#dirOf(backend), {
-        id: nativeId(channel, backend), name: channel.name, key, url: channel.endpoints[ROUTE[backend]], model: channel.models[0],
+        id: nativeId(channel, backend), name: channel.name, key, url: channel.endpoints[ROUTE[backend]], model: channel.models[0], models: channel.models,
       }, this.#debug);
     } else if (piRoute(channel, offers) === 'endpoint') {
       const protocol = Object.keys(PI_APIS).find(each => channel.endpoints[each] !== undefined);
@@ -325,6 +331,10 @@ export class ModelChannels {
     return this.#answer(after);
   }
 
+  async viewOf(id) {
+    return this.#answer(this.#find(this.#read(), id));
+  }
+
   async use(id, backend, on) {
     if (!CHANNEL_TARGETS.includes(backend)) throw bad(`backend must be one of ${CHANNEL_TARGETS.join(', ')}`);
     const channel = this.#find(this.#read(), id);
@@ -332,7 +342,13 @@ export class ModelChannels {
       const offers = await this.#offers([channel]);
       if (!fitsOf(channel, offers).includes(backend)) throw new AgentError('channel-unfit', `${backend} cannot use this channel`);
       await this.#apply(backend, channel, this.#key(channel), offers);
-    } else await this.#unapply(backend, channel, this.#key(channel), this.#natives());
+    } else {
+      const natives = this.#natives();
+      if (backend === 'codex' && natives.rows.codex.active === CODEX_ROUTER_ID) {
+        useApiKey(this.#module, 'codex', this.#dirOf('codex'), null, this.#debug);
+      }
+      await this.#unapply(backend, channel, this.#key(channel), natives);
+    }
     return this.#answer(channel);
   }
 

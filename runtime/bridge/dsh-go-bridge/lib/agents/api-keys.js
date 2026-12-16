@@ -301,20 +301,22 @@ export function apiKeyRows(module, backend, dir, debug) {
 export function saveApiKey(module, backend, dir, raw, debug) {
   if (backend === 'acp:pi') return savePiEndpoint(module, raw);
   const { name, key, url } = keyFields(module, raw, backend !== 'acp:agy');
-  return putApiKey(module, backend, dir, { id: module.channelProfileSlug(name), name, key, url, model: text(raw?.model, 256) }, debug);
+  const models = Array.isArray(raw?.models) ? raw.models.map(item => text(item, 256)).filter(Boolean) : undefined;
+  return putApiKey(module, backend, dir, { id: module.channelProfileSlug(name), name, key, url, model: text(raw?.model, 256), models }, debug);
 }
 
 /** Stores a checked key under `id` and makes it the backend's active one. */
-export function putApiKey(module, backend, dir, { id, name, key, url, model }, debug) {
+export function putApiKey(module, backend, dir, { id, name, key, url, model, models }, debug) {
   const stores = storesOf(module, backend, dir, debug);
   const tokenRef = stores.ref(id);
   stores.tokens.write(tokenRef, key);
   if (stores.tokens.read(tokenRef) !== key) throw storeFailed();
+  const codexModels = Array.isArray(models) && models.length > 0 ? models.filter(Boolean) : model ? [model] : [];
   stores.channels.save(backend === 'acp:agy' ? { id, name, tokenRef } : backend === 'claude'
     // The vendors document their base URLs without the trailing slash URL parsing adds to a bare host.
     ? { id, name, baseUrl: url.replace(/\/$/, ''), tokenRef, ...(model ? { env: Object.fromEntries(CLAUDE_MODEL_ENV.map(env => [env, model])) } : {}) }
     // A mapped model joins the session's model list.
-    : { id, name, baseUrl: url, tokenRef, ...(model ? { models: { [model]: model } } : {}) });
+    : { id, name, baseUrl: url, tokenRef, ...(codexModels.length > 0 ? { models: Object.fromEntries(codexModels.map(m => [m, m])) } : {}) });
   activate(stores, id);
   return view(stores);
 }

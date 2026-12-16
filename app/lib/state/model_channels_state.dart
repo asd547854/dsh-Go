@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'agent_settings_state.dart';
 import 'connection_state.dart';
 import 'providers_state.dart';
 
@@ -120,6 +121,30 @@ String _dshProtocol(ProviderApi api) => switch (api) {
 bool channelFitsDsh(Map<String, String> endpoints, List<String> models, {ChannelPreset? preset}) =>
     preset == null && dshApiOf(endpoints) != null && models.isNotEmpty;
 
+/// All Codex-compatible models from the Host's channels, prefixed with their channel name.
+List<AgentOption> codexChannelModelOptions(ModelChannels? all) {
+  if (all == null) return const [];
+  final seen = <String>{};
+  final options = <AgentOption>[];
+  for (final channel in all.channels) {
+    final url = channel.endpoints['responses'];
+    if (url == null || url.trim().isEmpty || channel.models.isEmpty) continue;
+    for (final raw in channel.models) {
+      final model = raw.trim();
+      if (model.isEmpty) continue;
+      final id = '${channel.name}/$model';
+      if (seen.add(id)) {
+        options.add(AgentOption(id: id, label: id));
+      }
+    }
+  }
+  return options;
+}
+
+/// Whether Codex is currently configured to use any model channel.
+bool codexUsesChannels(ModelChannels? all) =>
+    all != null && all.channels.any((channel) => channel.uses.contains('codex'));
+
 /// What the App does to channels on the active Host. Each call opens its own
 /// agent channel; the listing is read again afterwards.
 class ModelChannelActions {
@@ -139,6 +164,18 @@ class ModelChannelActions {
     }
   }
 
+  Future<void> _syncCodexDefaults(AgentChannel channel, {String? preferredModel}) async {
+    final ModelChannels fresh;
+    try {
+      fresh = await channel.modelChannels();
+    } catch (_) {
+      return;
+    }
+    await _ref
+        .read(agentChatDefaultsProvider('codex').notifier)
+        .syncCodexChannelModels(fresh, preferredModel: preferredModel);
+  }
+
   Future<ModelChannel> save({
     String? id,
     required String name,
@@ -146,16 +183,18 @@ class ModelChannelActions {
     required List<String> models,
     String? key,
     String? piProvider,
-  }) => _host(
-    (channel) => channel.saveModelChannel(
+  }) => _host((channel) async {
+    final saved = await channel.saveModelChannel(
       id: id,
       name: name,
       endpoints: endpoints,
       models: models,
       key: key,
       piProvider: piProvider,
-    ),
-  );
+    );
+    await _syncCodexDefaults(channel);
+    return saved;
+  });
 
   /// The models the service lists; the Host asks, with [key] or the saved channel's.
   Future<List<String>> models(Map<String, String> endpoints, {String? key, String? id}) async {
@@ -169,12 +208,21 @@ class ModelChannelActions {
     }
   }
 
-  Future<ModelChannel> use(String id, String backend, {required bool on}) =>
-      _host((channel) => channel.useModelChannel(id, backend, on: on));
+  Future<ModelChannel> use(String id, String backend, {required bool on}) => _host((channel) async {
+    final result = await channel.useModelChannel(id, backend, on: on);
+    if (backend == 'codex') {
+      final preferred = on && result.models.isNotEmpty ? '${result.name}/${result.models.first}' : null;
+      await _syncCodexDefaults(channel, preferredModel: preferred);
+    }
+    return result;
+  });
 
   Future<void> remove(ModelChannel channel) async {
     if (channel.dsh != null) await _dropDshRoute(channel.dsh!);
-    await _host((host) => host.removeModelChannel(channel.id));
+    await _host((host) async {
+      await host.removeModelChannel(channel.id);
+      await _syncCodexDefaults(host);
+    });
   }
 
   /// Gives [channel] to DSH as a route of its own, with [key] (the engine

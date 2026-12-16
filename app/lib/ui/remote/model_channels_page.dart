@@ -273,7 +273,7 @@ class _ModelChannelsPageState extends ConsumerState<ModelChannelsPage> {
                       ? null
                       : target.many
                       ? () => unawaited(_use(channel, on: !channel.uses.contains(backend)))
-                      : channel.uses.contains(backend)
+                      : channel.uses.contains(backend) && backend != 'codex'
                       ? null
                       : () => unawaited(_use(channel, on: true)),
                 ),

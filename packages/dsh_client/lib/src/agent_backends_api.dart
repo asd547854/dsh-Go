@@ -669,6 +669,15 @@ class AgentChannel {
     return result == null ? null : AgentSessionPreview.fromJson(result);
   }
 
+  /// Deletes (or archives, for Codex) a saved session on the Host.
+  Future<void> deleteSession(String backend, String sessionId, {String? cwd}) async {
+    await request('session-delete', {
+      'backend': backend,
+      'sessionId': sessionId,
+      'cwd': ?cwd,
+    }, timeout: const Duration(seconds: 20));
+  }
+
   Future<AgentAttachment> attach(String key) async => AgentAttachment.fromJson(await request('attach', {'key': key}));
 
   Future<void> detach(String key) => request('detach', {'key': key});
