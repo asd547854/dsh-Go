@@ -256,7 +256,10 @@ class _ModelChannelPageState extends ConsumerState<ModelChannelPage> with FieldP
     final endpoints = _endpoints;
     return switch (backend) {
       _dsh => channelFitsDsh(endpoints, _modelList, preset: _preset),
-      'claude' => (endpoints['anthropic'] ?? '').isNotEmpty,
+      'claude' =>
+        (endpoints['anthropic'] ?? '').isNotEmpty ||
+            (((endpoints['openai'] ?? '').isNotEmpty || (endpoints['responses'] ?? '').isNotEmpty) &&
+                _modelList.isNotEmpty),
       'codex' => (endpoints['responses'] ?? '').isNotEmpty,
       'acp:agy' => endpoints['gemini'] == '',
       'acp:pi' =>

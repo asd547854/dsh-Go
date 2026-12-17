@@ -121,14 +121,21 @@ String _dshProtocol(ProviderApi api) => switch (api) {
 bool channelFitsDsh(Map<String, String> endpoints, List<String> models, {ChannelPreset? preset}) =>
     preset == null && dshApiOf(endpoints) != null && models.isNotEmpty;
 
-/// All Codex-compatible models from the Host's channels, prefixed with their channel name.
-List<AgentOption> codexChannelModelOptions(ModelChannels? all) {
+/// Picks the best Claude-usable endpoint URL on [channel] (`anthropic` > `openai` > `responses`).
+String? claudeChannelEndpoint(ModelChannel channel) {
+  for (final protocol in const ['anthropic', 'openai', 'responses']) {
+    final url = channel.endpoints[protocol];
+    if (url != null && url.trim().isNotEmpty) return url.trim();
+  }
+  return null;
+}
+
+List<AgentOption> _channelModelOptions(ModelChannels? all, bool Function(ModelChannel channel) match) {
   if (all == null) return const [];
   final seen = <String>{};
   final options = <AgentOption>[];
   for (final channel in all.channels) {
-    final url = channel.endpoints['responses'];
-    if (url == null || url.trim().isEmpty || channel.models.isEmpty) continue;
+    if (!match(channel) || channel.models.isEmpty) continue;
     for (final raw in channel.models) {
       final model = raw.trim();
       if (model.isEmpty) continue;
@@ -141,9 +148,23 @@ List<AgentOption> codexChannelModelOptions(ModelChannels? all) {
   return options;
 }
 
+/// All Codex-compatible models from the Host's channels, prefixed with their channel name.
+List<AgentOption> codexChannelModelOptions(ModelChannels? all) => _channelModelOptions(all, (channel) {
+  final url = channel.endpoints['responses'];
+  return url != null && url.trim().isNotEmpty;
+});
+
+/// All Claude-compatible models from the Host's channels, prefixed with their channel name.
+List<AgentOption> claudeChannelModelOptions(ModelChannels? all) =>
+    _channelModelOptions(all, (channel) => claudeChannelEndpoint(channel) != null);
+
 /// Whether Codex is currently configured to use any model channel.
 bool codexUsesChannels(ModelChannels? all) =>
     all != null && all.channels.any((channel) => channel.uses.contains('codex'));
+
+/// Whether Claude is currently configured to use any model channel.
+bool claudeUsesChannels(ModelChannels? all) =>
+    all != null && all.channels.any((channel) => channel.uses.contains('claude'));
 
 /// What the App does to channels on the active Host. Each call opens its own
 /// agent channel; the listing is read again afterwards.
@@ -164,16 +185,23 @@ class ModelChannelActions {
     }
   }
 
-  Future<void> _syncCodexDefaults(AgentChannel channel, {String? preferredModel}) async {
+  Future<void> _syncDefaults(AgentChannel channel, {String? codexPreferredModel, String? claudePreferredModel}) async {
     final ModelChannels fresh;
     try {
       fresh = await channel.modelChannels();
     } catch (_) {
       return;
     }
-    await _ref
-        .read(agentChatDefaultsProvider('codex').notifier)
-        .syncCodexChannelModels(fresh, preferredModel: preferredModel);
+    await Future.wait([
+      _ref.read(agentChatDefaultsProvider('codex').notifier).syncCodexChannelModels(
+        fresh,
+        preferredModel: codexPreferredModel,
+      ),
+      _ref.read(agentChatDefaultsProvider('claude').notifier).syncClaudeChannelModels(
+        fresh,
+        preferredModel: claudePreferredModel,
+      ),
+    ]);
   }
 
   Future<ModelChannel> save({
@@ -192,7 +220,7 @@ class ModelChannelActions {
       key: key,
       piProvider: piProvider,
     );
-    await _syncCodexDefaults(channel);
+    await _syncDefaults(channel);
     return saved;
   });
 
@@ -210,9 +238,13 @@ class ModelChannelActions {
 
   Future<ModelChannel> use(String id, String backend, {required bool on}) => _host((channel) async {
     final result = await channel.useModelChannel(id, backend, on: on);
-    if (backend == 'codex') {
+    if (backend == 'codex' || backend == 'claude') {
       final preferred = on && result.models.isNotEmpty ? '${result.name}/${result.models.first}' : null;
-      await _syncCodexDefaults(channel, preferredModel: preferred);
+      await _syncDefaults(
+        channel,
+        codexPreferredModel: backend == 'codex' ? preferred : null,
+        claudePreferredModel: backend == 'claude' ? preferred : null,
+      );
     }
     return result;
   });
@@ -221,7 +253,7 @@ class ModelChannelActions {
     if (channel.dsh != null) await _dropDshRoute(channel.dsh!);
     await _host((host) async {
       await host.removeModelChannel(channel.id);
-      await _syncCodexDefaults(host);
+      await _syncDefaults(host);
     });
   }
 

@@ -17,6 +17,7 @@ import {
   apiKeyRows, checkedKey, checkedUrl, piFile, piKey, putApiKey, putPiEndpoint, readPiJson, removeApiKey, storeFailed, useApiKey, writeJson,
 } from './api-keys.js';
 import { CODEX_ROUTER_ID } from './codex-router.js';
+import { CLAUDE_ROUTER_ID, claudeRoutableEndpoint } from './claude-router.js';
 
 const ONE_ROUTE = ['claude', 'codex', 'acp:agy'];
 export const CHANNEL_TARGETS = [...ONE_ROUTE, 'acp:pi'];
@@ -46,8 +47,15 @@ function piRoute(channel, offers) {
   return Object.keys(channel.endpoints).length > 0 && channel.models.length > 0 ? 'endpoint' : undefined;
 }
 
-const fitsOf = (channel, offers) => [
-  ...ONE_ROUTE.filter(backend => (backend === 'acp:agy' ? channel.endpoints.gemini === '' : channel.endpoints[ROUTE[backend]] !== undefined)),
+const claudeRoutable = channel => claudeRoutableEndpoint(channel) !== null
+  && Array.isArray(channel.models) && channel.models.length > 0;
+
+const fitsOf = (channel, offers, claudeRouter = false) => [
+  ...ONE_ROUTE.filter(backend => (backend === 'acp:agy'
+    ? channel.endpoints.gemini === ''
+    : backend === 'claude'
+      ? channel.endpoints.anthropic !== undefined || (claudeRouter && claudeRoutable(channel))
+      : channel.endpoints[ROUTE[backend]] !== undefined)),
   ...(piRoute(channel, offers) ? ['acp:pi'] : []),
 ];
 
@@ -61,7 +69,9 @@ const usesOf = (channel, key, { rows, auth }) => CHANNEL_TARGETS.filter(backend 
   ? rows[backend].keys.some(row => row.id === nativeId(channel, backend)) || piSignedIn(channel, key, auth)
   : backend === 'codex' && rows.codex.active === CODEX_ROUTER_ID
     ? codexRoutable(channel)
-    : rows[backend].active === nativeId(channel, backend)));
+    : backend === 'claude' && rows.claude.active === CLAUDE_ROUTER_ID
+      ? claudeRoutable(channel)
+      : rows[backend].active === nativeId(channel, backend)));
 
 /** The addresses the App sent, checked; an empty Gemini address stays empty. */
 function endpointsOf(module, endpoints) {
@@ -158,15 +168,17 @@ export class ModelChannels {
   #debug;
   #login;
   #tokens;
+  #claudeRouter;
 
   /** `login`: the hub's AgentLogin, which signs pi in. */
-  constructor({ module, file, dirOf, debug, login }) {
+  constructor({ module, file, dirOf, debug, login, claudeRouter = false }) {
     this.#module = module;
     this.#file = file;
     this.#dirOf = dirOf;
     this.#debug = debug;
     this.#login = login;
     this.#tokens = module.fileChannelTokens(undefined, debug);
+    this.#claudeRouter = Boolean(claudeRouter);
   }
 
   #read() {
@@ -214,7 +226,7 @@ export class ModelChannels {
       id: channel.id, name: channel.name, endpoints: channel.endpoints, models: channel.models, keyTail: (key ?? '').slice(-4),
       ...(channel.piProvider === undefined ? {} : { piProvider: channel.piProvider }),
       ...(channel.dsh === undefined ? {} : { dsh: channel.dsh }),
-      fits: fitsOf(channel, offers),
+      fits: fitsOf(channel, offers, this.#claudeRouter),
       uses: usesOf(channel, key, natives),
     };
   }
@@ -276,7 +288,12 @@ export class ModelChannels {
   async #apply(backend, channel, key, offers) {
     if (backend !== 'acp:pi') {
       putApiKey(this.#module, backend, this.#dirOf(backend), {
-        id: nativeId(channel, backend), name: channel.name, key, url: channel.endpoints[ROUTE[backend]], model: channel.models[0], models: channel.models,
+        id: nativeId(channel, backend),
+        name: channel.name,
+        key,
+        url: backend === 'claude' ? (channel.endpoints.anthropic ?? claudeRoutableEndpoint(channel)?.baseUrl) : channel.endpoints[ROUTE[backend]],
+        model: channel.models[0],
+        models: channel.models,
       }, this.#debug);
     } else if (piRoute(channel, offers) === 'endpoint') {
       const protocol = Object.keys(PI_APIS).find(each => channel.endpoints[each] !== undefined);
@@ -322,7 +339,7 @@ export class ModelChannels {
     if (key !== undefined) this.#storeKey(after.id, key);
     this.#write(channels.map(channel => (channel === before ? after : channel)));
     const offers = await this.#offers([after]);
-    const fits = fitsOf(after, offers);
+    const fits = fitsOf(after, offers, this.#claudeRouter);
     for (const backend of used) {
       // pi may have taken it another way: the provider, or the endpoint, it no longer names.
       if (backend === 'acp:pi' || !fits.includes(backend)) await this.#unapply(backend, before, oldKey, natives);
@@ -340,12 +357,15 @@ export class ModelChannels {
     const channel = this.#find(this.#read(), id);
     if (on) {
       const offers = await this.#offers([channel]);
-      if (!fitsOf(channel, offers).includes(backend)) throw new AgentError('channel-unfit', `${backend} cannot use this channel`);
+      if (!fitsOf(channel, offers, this.#claudeRouter).includes(backend)) throw new AgentError('channel-unfit', `${backend} cannot use this channel`);
       await this.#apply(backend, channel, this.#key(channel), offers);
     } else {
       const natives = this.#natives();
       if (backend === 'codex' && natives.rows.codex.active === CODEX_ROUTER_ID) {
         useApiKey(this.#module, 'codex', this.#dirOf('codex'), null, this.#debug);
+      }
+      if (backend === 'claude' && natives.rows.claude.active === CLAUDE_ROUTER_ID) {
+        useApiKey(this.#module, 'claude', this.#dirOf('claude'), null, this.#debug);
       }
       await this.#unapply(backend, channel, this.#key(channel), natives);
     }

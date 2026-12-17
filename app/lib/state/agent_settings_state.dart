@@ -180,17 +180,26 @@ List<AgentOption> agentKnownModes(String backend) {
   };
 }
 
-/// The reasoning efforts Codex offers by default, so thinking depth stays
-/// selectable for new chats and custom channel-mapped models.
+/// The reasoning efforts Codex and Claude offer by default, so thinking depth
+/// stays selectable for new chats and custom channel-mapped models.
 List<AgentOption> agentKnownEfforts(String backend) {
-  if (backend != 'codex') return const [];
   final l10n = appL10n;
-  return [
-    AgentOption(id: 'low', label: l10n.viewModelThinkingLow),
-    AgentOption(id: 'medium', label: l10n.viewModelThinkingMedium),
-    AgentOption(id: 'high', label: l10n.viewModelThinkingHigh),
-    AgentOption(id: 'xhigh', label: l10n.viewModelThinkingXhigh),
-  ];
+  return switch (backend) {
+    'codex' => [
+      AgentOption(id: 'low', label: l10n.viewModelThinkingLow),
+      AgentOption(id: 'medium', label: l10n.viewModelThinkingMedium),
+      AgentOption(id: 'high', label: l10n.viewModelThinkingHigh),
+      AgentOption(id: 'xhigh', label: l10n.viewModelThinkingXhigh),
+    ],
+    'claude' => [
+      AgentOption(id: 'low', label: l10n.viewModelThinkingLow),
+      AgentOption(id: 'medium', label: l10n.viewModelThinkingMedium),
+      AgentOption(id: 'high', label: l10n.viewModelThinkingHigh),
+      AgentOption(id: 'xhigh', label: l10n.viewModelThinkingXhigh),
+      AgentOption(id: 'max', label: l10n.viewModelThinkingMax),
+    ],
+    _ => const [],
+  };
 }
 
 /// Codex speed modes mapped to OpenAI Responses `service_tier`.
@@ -304,12 +313,15 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
     ),
   );
 
-  /// Immediately synchronizes Codex's cached model list from the Host's model channels
-  /// so model pickers update without waiting for a new session to start.
-  Future<void> syncCodexChannelModels(ModelChannels? all, {String? preferredModel}) => _update((d) {
-    final efforts = d.efforts.isNotEmpty ? d.efforts : agentKnownEfforts('codex');
-    final serviceTiers = d.serviceTiers.isNotEmpty ? d.serviceTiers : agentKnownServiceTiers('codex');
-    if (!codexUsesChannels(all)) {
+  Future<void> _syncChannelModels({
+    required String backend,
+    required bool usesChannels,
+    required List<AgentOption> options,
+    String? preferredModel,
+  }) => _update((d) {
+    final efforts = d.efforts.isNotEmpty ? d.efforts : agentKnownEfforts(backend);
+    final serviceTiers = d.serviceTiers.isNotEmpty ? d.serviceTiers : agentKnownServiceTiers(backend);
+    if (!usesChannels) {
       return AgentChatDefaults(
         model: null,
         mode: d.mode,
@@ -324,7 +336,6 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
         commands: d.commands,
       );
     }
-    final options = codexChannelModelOptions(all);
     final validIds = {for (final option in options) option.id};
     final nextModel = preferredModel != null && validIds.contains(preferredModel)
         ? preferredModel
@@ -343,6 +354,23 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
       commands: d.commands,
     );
   });
+
+  /// Immediately synchronizes Codex's cached model list from the Host's model channels
+  /// so model pickers update without waiting for a new session to start.
+  Future<void> syncCodexChannelModels(ModelChannels? all, {String? preferredModel}) => _syncChannelModels(
+    backend: 'codex',
+    usesChannels: codexUsesChannels(all),
+    options: codexChannelModelOptions(all),
+    preferredModel: preferredModel,
+  );
+
+  /// Immediately synchronizes Claude's cached model list from the Host's model channels.
+  Future<void> syncClaudeChannelModels(ModelChannels? all, {String? preferredModel}) => _syncChannelModels(
+    backend: 'claude',
+    usesChannels: claudeUsesChannels(all),
+    options: claudeChannelModelOptions(all),
+    preferredModel: preferredModel,
+  );
 
   /// Read, change and write against storage, not [state], which may not have
   /// loaded yet.
@@ -374,9 +402,13 @@ final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>
   var models = defaults.models;
   var model = defaults.model;
   var learned = defaults.learned;
-  if (view.backendId == 'codex') {
+  if (view.backendId == 'codex' || view.backendId == 'claude') {
     final channels = ref.watch(modelChannelsProvider).value;
-    final channelModels = codexUsesChannels(channels) ? codexChannelModelOptions(channels) : const <AgentOption>[];
+    final channelModels = switch (view.backendId) {
+      'codex' when codexUsesChannels(channels) => codexChannelModelOptions(channels),
+      'claude' when claudeUsesChannels(channels) => claudeChannelModelOptions(channels),
+      _ => const <AgentOption>[],
+    };
     if (channelModels.isNotEmpty) {
       models = channelModels;
       if (model == null || !channelModels.any((o) => o.id == model)) {
@@ -384,10 +416,10 @@ final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>
       }
       learned = true;
     } else {
-      final codex = ref.watch(
-        agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == 'codex').firstOrNull),
+      final info = ref.watch(
+        agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == view.backendId).firstOrNull),
       );
-      final accountSignedIn = codex != null && codex.auth == 'ok' && codex.apiKey == null;
+      final accountSignedIn = info != null && info.auth == 'ok' && info.apiKey == null;
       if (!accountSignedIn) {
         models = const [];
         model = null;

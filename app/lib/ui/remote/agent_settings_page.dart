@@ -306,15 +306,18 @@ class _NewChatDefaults extends ConsumerWidget {
     final l10n = context.l10n;
     final defaults = ref.watch(agentChatDefaultsProvider(backendId));
     final controller = ref.read(agentChatDefaultsProvider(backendId).notifier);
-    final channels = backendId == 'codex' ? ref.watch(modelChannelsProvider).value : null;
-    final channelModels = backendId == 'codex' && codexUsesChannels(channels)
-        ? codexChannelModelOptions(channels)
-        : const <AgentOption>[];
-    final codex = backendId == 'codex'
-        ? ref.watch(agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == 'codex').firstOrNull))
+    final supportsChannels = backendId == 'codex' || backendId == 'claude';
+    final channels = supportsChannels ? ref.watch(modelChannelsProvider).value : null;
+    final channelModels = switch (backendId) {
+      'codex' when codexUsesChannels(channels) => codexChannelModelOptions(channels),
+      'claude' when claudeUsesChannels(channels) => claudeChannelModelOptions(channels),
+      _ => const <AgentOption>[],
+    };
+    final backendInfo = supportsChannels
+        ? ref.watch(agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == backendId).firstOrNull))
         : null;
-    final codexAccountSignedIn = codex != null && codex.auth == 'ok' && codex.apiKey == null;
-    final gateBuiltin = backendId == 'codex' && channelModels.isEmpty && !codexAccountSignedIn;
+    final accountSignedIn = backendInfo != null && backendInfo.auth == 'ok' && backendInfo.apiKey == null;
+    final gateBuiltin = supportsChannels && channelModels.isEmpty && !accountSignedIn;
     final models = channelModels.isNotEmpty
         ? channelModels
         : (gateBuiltin ? const <AgentOption>[] : defaults.models);

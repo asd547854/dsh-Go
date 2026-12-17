@@ -15116,9 +15116,26 @@ function createClaudeControls(deps) {
   let commands = [];
   let effort = deps.prefs.read().effort;
   let terminalOnly = /* @__PURE__ */ new Set();
+  const mappedOptions = () => deps.mappedModels?.() ?? [];
+  const allowBuiltin = () => deps.allowBuiltinModels ? deps.allowBuiltinModels() : true;
+  const resolveMappedId = (id) => {
+    const mapped = mappedOptions();
+    if (mapped.length === 0) return void 0;
+    const exact = mapped.find((m) => m.id === id);
+    if (exact) return exact.id;
+    const pref = deps.prefs.read().model;
+    if (pref && mapped.some((m) => m.id === pref)) return pref;
+    const bySuffix = mapped.find((m) => m.id.includes("/") && m.id.slice(m.id.indexOf("/") + 1) === id);
+    return bySuffix?.id;
+  };
   const currentRow = () => rowOf(models, deps.currentModel());
   const effortsFor = (row) => {
-    if (row === void 0 || row.supportsEffort === false) return { levels: [] };
+    if (row === void 0) {
+      return mappedOptions().length > 0
+        ? { levels: EFFORT_FALLBACK_TIERS.map((level) => ({ id: level, label: effortLabel(level) })), levelsFallback: true }
+        : { levels: [] };
+    }
+    if (row.supportsEffort === false) return { levels: [] };
     const declared = row.supportedEffortLevels;
     const fallback = declared === void 0 || declared.length === 0;
     return {
@@ -15155,22 +15172,47 @@ function createClaudeControls(deps) {
   const capabilities = {
     models: {
       async list() {
-        const truth = deps.modelTruth?.();
-        return (await refreshModels()).map((model) => {
-          const actual = truth?.actualFor(model.value) ?? truth?.actualFor(model.resolvedModel ?? "");
-          if (actual === void 0) {
-            return { id: model.value, label: model.displayName, description: model.description };
+        const mapped = mappedOptions();
+        const builtin = allowBuiltin();
+        const options = [];
+        if (builtin) {
+          const truth = deps.modelTruth?.();
+          for (const model of await refreshModels()) {
+            const actual = truth?.actualFor(model.value) ?? truth?.actualFor(model.resolvedModel ?? "");
+            if (actual === void 0) {
+              options.push({ id: model.value, label: model.displayName, description: model.description });
+            } else {
+              const description = [model.displayName, model.description].filter((part) => typeof part === "string" && part.trim() !== "").join(" \u2014 ");
+              options.push({ id: model.value, label: actual, ...description === "" ? {} : { description } });
+            }
           }
-          const description = [model.displayName, model.description].filter((part) => typeof part === "string" && part.trim() !== "").join(" \u2014 ");
-          return { id: model.value, label: actual, description: description === "" ? void 0 : description };
-        });
+        }
+        for (const m of mapped) {
+          if (!options.some((option) => option.id === m.id)) options.push({ id: m.id, label: m.label });
+        }
+        return options;
       },
-      current: () => ({ model: deps.currentModel() }),
+      current: () => {
+        const current = deps.currentModel();
+        return { model: resolveMappedId(current) ?? current };
+      },
       display: () => {
         const current = deps.currentModel();
-        return current === "" ? void 0 : deps.modelTruth?.().actualFor(current);
+        return current === "" ? void 0 : resolveMappedId(current) ?? deps.modelTruth?.().actualFor(current);
       },
       async set(ref) {
+        const mapped = mappedOptions().find((m) => m.id === ref.model);
+        if (mapped !== void 0) {
+          deps.prefs.write({ model: mapped.id });
+          try {
+            await deps.query().setModel(mapped.id);
+          } catch (error) {
+            deps.debug(`claude: setModel custom (${mapped.id}) fallback (${error instanceof Error ? error.message : String(error)})`);
+            await deps.query().setModel("default").catch(() => {});
+          }
+          deps.emit(deps.noteModel(mapped.id));
+          return { kind: "switched" };
+        }
         const row = rowOf(models, ref.model) ?? rowOf(await refreshModels(), ref.model);
         if (row === void 0) return { kind: "refused", reason: claudeText("claude-model-unknown", { model: ref.model }) };
         await deps.query().setModel(row.value);
@@ -16838,7 +16880,15 @@ function createSessionControls(context) {
         source,
         injectedEnvKeys()
       );
-    }
+    },
+    mappedModels: () => {
+      const active = activeProfileOf(channels.read());
+      return Object.entries(active?.models ?? {}).map(([id, actual]) => ({
+        id,
+        label: typeof actual === "string" && actual.trim() !== "" ? actual.trim() : id
+      }));
+    },
+    allowBuiltinModels: () => context.authPlan.channel !== true || Object.keys(activeProfileOf(channels.read())?.models ?? {}).length === 0
   });
   return controls;
 }

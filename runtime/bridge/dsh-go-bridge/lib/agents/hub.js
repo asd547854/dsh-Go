@@ -39,6 +39,7 @@ import { decodeImages, imageLimits, StagedImages } from './image-input.js';
 import { AgentLogin } from './login.js';
 import { CHANNEL_TARGETS, ModelChannels, listChannelModels } from './channels.js';
 import { codexModelKey, startCodexRouter } from './codex-router.js';
+import { claudeModelKey, claudeRoutableEndpoint, startClaudeRouter } from './claude-router.js';
 import { SessionCost } from './session-cost.js';
 import { SessionSettings } from './session-settings.js';
 import { FileUploads } from './file-upload.js';
@@ -103,6 +104,8 @@ export class AgentHub {
     if (id === 'codex') {
       void this.closeAll('codex').catch(() => {});
       void this.#module?.then(loaded => loaded?.module?.closeAllCodexHubs?.()).catch(() => {});
+    } else if (id === 'claude') {
+      void this.closeAll('claude').catch(() => {});
     }
   }, bundledClaude: () => bundledClaude(this.#dataRoot) });
   #reaper;
@@ -114,11 +117,14 @@ export class AgentHub {
   #codexRouterOption;
   #codexRouter;
   #codexRouterStarting;
+  #claudeRouterOption;
+  #claudeRouter;
+  #claudeRouterStarting;
   #onlyBackends;
   #disposed = false;
 
   /** `mcpServers(cwd, key)`: MCP servers a session opened in `cwd` gets (ask_dsh); `key` survives reopening it in this hub. */
-  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, load, mcpServers, codexRouter = false, onlyBackends = null } = {}) {
+  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, load, mcpServers, codexRouter = false, claudeRouter = false, onlyBackends = null } = {}) {
     // Native phone launchers set these paths; an observer's platform cannot identify this host.
     this.#phone = Boolean(process.env.DSH_GO_RUNTIME_ROOT?.trim() || process.env.DSH_GO_OHOS_NATIVE_LIBRARY_DIR?.trim());
     // The phone runtime is PRoot's pretend root inside the app's own sandbox. Claude Code
@@ -134,6 +140,7 @@ export class AgentHub {
     this.#load = load ?? (() => import(VENDOR.href));
     this.#mcpServers = mcpServers;
     this.#codexRouterOption = codexRouter;
+    this.#claudeRouterOption = claudeRouter;
     this.#onlyBackends = Array.isArray(onlyBackends) ? new Set(onlyBackends) : null;
     this.#reaper = setInterval(() => this.#reap(), 60_000);
     this.#reaper.unref?.();
@@ -162,6 +169,11 @@ export class AgentHub {
       if (this.#codexRouterOption && !this.#disposed) {
         await this.#syncCodexRouter(module, { mode: 'sync' }).catch(error => {
           this.#logger?.warn?.(`agents: codex-router sync failed (${error?.message ?? error})`);
+        });
+      }
+      if (this.#claudeRouterOption && !this.#disposed) {
+        await this.#syncClaudeRouter(module, { mode: 'sync' }).catch(error => {
+          this.#logger?.warn?.(`agents: claude-router sync failed (${error?.message ?? error})`);
         });
       }
       return { module, backends: new Map(backends.map(backend => [backend.id, backend])) };
@@ -320,6 +332,43 @@ export class AgentHub {
     return router.sync({ module, ...opts });
   }
 
+  async #ensureClaudeRouter(module) {
+    if (!this.#claudeRouterOption || this.#disposed) return null;
+    if (this.#claudeRouter) {
+      await this.#claudeRouter.ready;
+      return this.#claudeRouter;
+    }
+    this.#claudeRouterStarting ??= (async () => {
+      const port = typeof this.#claudeRouterOption === 'object' && this.#claudeRouterOption !== null
+        ? this.#claudeRouterOption.port
+        : undefined;
+      const router = startClaudeRouter({
+        getModule: async () => module ?? this.#vendor ?? (await this.#backends()).module,
+        dataRoot: this.#dataRoot,
+        ...(port === undefined ? {} : { port }),
+        logger: this.#logger,
+        debug: this.#debug,
+      });
+      await router.ready;
+      if (this.#disposed) {
+        await router.close();
+        return null;
+      }
+      this.#claudeRouter = router;
+      return router;
+    })().catch(error => {
+      this.#claudeRouterStarting = undefined;
+      throw error;
+    });
+    return this.#claudeRouterStarting;
+  }
+
+  async #syncClaudeRouter(module, opts = {}) {
+    const router = await this.#ensureClaudeRouter(module);
+    if (!router) return null;
+    return router.sync({ module, ...opts });
+  }
+
   async #changeApiKeys(backendId, change) {
     const { module } = await this.#backends();
     const result = change(module, this.#dataDir(backendId));
@@ -332,6 +381,11 @@ export class AgentHub {
       }
       await this.closeAll('codex').catch(() => {});
       await module.closeAllCodexHubs?.().catch(() => {});
+    } else if (backendId === 'claude') {
+      if (this.#claudeRouterOption) {
+        await this.#syncClaudeRouter(module, { mode: result.active === null ? 'deactivate' : 'sync' }).catch(() => {});
+      }
+      await this.closeAll('claude').catch(() => {});
     }
     return result;
   }
@@ -354,13 +408,19 @@ export class AgentHub {
     const isNew = raw?.channelId === undefined;
     return this.#changeChannels(async (channels, backends, module) => {
       const res = await channels.save(raw);
+      const ch = res.channel;
+      let refreshView = false;
       if (this.#codexRouterOption) {
-        const ch = res.channel;
         const hasCodex = typeof ch.endpoints?.responses === 'string' && ch.endpoints.responses.trim() !== '' && ch.models.length > 0;
         await this.#syncCodexRouter(module, { mode: isNew && hasCodex ? 'activate' : 'sync' });
-        if (hasCodex) return channels.viewOf(ch.id);
+        if (hasCodex) refreshView = true;
       }
-      return res;
+      if (this.#claudeRouterOption) {
+        const hasClaude = claudeRoutableEndpoint(ch) !== null && ch.models.length > 0;
+        await this.#syncClaudeRouter(module, { mode: isNew && hasClaude ? 'activate' : 'sync' });
+        if (hasClaude) refreshView = true;
+      }
+      return refreshView ? channels.viewOf(ch.id) : res;
     });
   }
 
@@ -377,6 +437,16 @@ export class AgentHub {
         }
         return channels.viewOf(id);
       }
+      if (this.#claudeRouterOption && backendId === 'claude') {
+        if (on) {
+          const ch = res.channel;
+          const preferredModel = ch.models?.[0] ? claudeModelKey(ch.name, ch.models[0]) : undefined;
+          await this.#syncClaudeRouter(module, { mode: 'activate', preferredModel });
+        } else {
+          await this.#syncClaudeRouter(module, { mode: 'deactivate' });
+        }
+        return channels.viewOf(id);
+      }
       return res;
     });
   }
@@ -385,6 +455,7 @@ export class AgentHub {
     return this.#changeChannels(async (channels, backends, module) => {
       const res = await channels.remove(id);
       if (this.#codexRouterOption) await this.#syncCodexRouter(module, { mode: 'sync' });
+      if (this.#claudeRouterOption) await this.#syncClaudeRouter(module, { mode: 'sync' });
       return res;
     });
   }
@@ -400,7 +471,12 @@ export class AgentHub {
     const op = this.#channelOps.then(async () => {
       const { module, backends } = await this.#backends();
       this.#channels ??= new ModelChannels({
-        module, file: join(this.#dataRoot, 'model-channels.json'), dirOf: id => this.#dataDir(id), debug: this.#debug, login: this.#login,
+        module,
+        file: join(this.#dataRoot, 'model-channels.json'),
+        dirOf: id => this.#dataDir(id),
+        debug: this.#debug,
+        login: this.#login,
+        claudeRouter: Boolean(this.#claudeRouterOption),
       });
       return run(this.#channels, backends, module);
     });
@@ -417,6 +493,7 @@ export class AgentHub {
         this.#catalogs.delete(id);
       }
       await this.closeAll('codex').catch(() => {});
+      await this.closeAll('claude').catch(() => {});
       const loaded = await this.#module?.catch(() => undefined);
       await loaded?.module?.closeAllCodexHubs?.().catch(() => {});
     }
@@ -1021,11 +1098,13 @@ export class AgentHub {
     await Promise.all([
       this.#opening, this.#channelOps, this.#settings.pending,
       this.#codexRouterStarting?.catch(() => {}),
+      this.#claudeRouterStarting?.catch(() => {}),
       ...this.#detecting, ...this.#querying,
       ...[...this.#installing.values()].map(job => job.promise.catch(() => {})),
       this.#login.dispose(), ...[...this.#live.keys()].map(key => this.close(key)),
     ]);
     await this.#codexRouter?.close();
+    await this.#claudeRouter?.close();
     await Promise.all(this.#closing);
     await Promise.all([...this.#uncleaned].map(staged => staged.dispose()));
     const loaded = await this.#module?.catch(() => undefined);
