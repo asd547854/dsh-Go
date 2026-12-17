@@ -76,6 +76,7 @@ class AgentChatDefaults {
     this.mode,
     this.effort,
     this.serviceTier,
+    this.loaded = false,
     this.learned = false,
     this.models = const [],
     this.modes = const [],
@@ -96,6 +97,7 @@ class AgentChatDefaults {
       mode: pick('mode'),
       effort: pick('effort'),
       serviceTier: pick('serviceTier'),
+      loaded: true,
       learned: map['learned'] == true,
       models: options('models'),
       modes: options('modes'),
@@ -113,6 +115,9 @@ class AgentChatDefaults {
   final String? mode;
   final String? effort;
   final String? serviceTier;
+
+  /// True once local storage has been read (prevents syncing empty defaults before load).
+  final bool loaded;
 
   /// A session has been open since these were first kept: empty choices then
   /// mean the agent offers none.
@@ -152,12 +157,29 @@ class AgentChatDefaults {
   }
 }
 
-/// The permission modes Claude, Codex and agy are known to offer, so one can
+/// Whether [mode] skips tool permission prompts.
+bool agentModeIsBypass(String? mode) =>
+    mode == 'bypassPermissions' || mode == 'full-access' || mode == 'danger-full-access';
+
+/// The bypass permission mode id for [backendId], preferring any advertised
+/// bypass option in [modes].
+String agentBypassModeFor(String backendId, [List<AgentOption> modes = const []]) {
+  for (final option in modes) {
+    if (agentModeIsBypass(option.id)) return option.id;
+  }
+  return backendId == 'codex' ? 'full-access' : 'bypassPermissions';
+}
+
+/// The permission modes DSH, Claude, Codex and agy are known to offer, so one can
 /// be picked for new chats before a session of theirs has listed its own.
 List<AgentOption> agentKnownModes(String backend) {
   final l10n = appL10n;
   AgentOption mode(String id, String label) => AgentOption(id: id, label: label);
   return switch (backend) {
+    'dsh' || 'acp:dsh' => [
+      mode('default', l10n.commonDefault),
+      mode('bypassPermissions', l10n.agentModeBypass),
+    ],
     'claude' => [
       mode('default', l10n.commonDefault),
       mode('acceptEdits', l10n.agentModeAcceptEdits),
@@ -210,11 +232,12 @@ List<AgentOption> agentKnownServiceTiers(String backend) => backend == 'codex'
       ]
     : const [];
 
-AgentChatDefaults _withKnownDefaults(String backend, AgentChatDefaults d) => AgentChatDefaults(
+AgentChatDefaults _withKnownDefaults(String backend, AgentChatDefaults d, {bool? loaded}) => AgentChatDefaults(
   model: d.model,
   mode: d.mode,
   effort: d.effort,
   serviceTier: d.serviceTier,
+  loaded: loaded ?? d.loaded,
   learned: d.learned,
   models: d.models,
   modes: d.modes.isNotEmpty ? d.modes : agentKnownModes(backend),
@@ -235,25 +258,25 @@ Future<AgentChatDefaults> readAgentChatDefaults(HostRef host, String backend) as
       return _withKnownDefaults(backend, AgentChatDefaults.fromJson(jsonDecode(stored)));
     }
   } catch (_) {}
-  return _withKnownDefaults(backend, const AgentChatDefaults());
+  return _withKnownDefaults(backend, const AgentChatDefaults(loaded: true));
 }
 
-/// One agent's new-chat defaults on the active Host.
-class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
-  AgentChatDefaultsController(this._backend);
+typedef AgentHostBackend = ({HostRef host, String backend});
 
-  final String _backend;
-  late HostRef _host;
+/// One agent's new-chat defaults on a specific Host.
+class AgentHostDefaultsController extends Notifier<AgentChatDefaults> {
+  AgentHostDefaultsController(this._arg);
+
+  final AgentHostBackend _arg;
 
   @override
   AgentChatDefaults build() {
-    final host = _host = ref.watch(activeHostProvider);
     unawaited(
-      readAgentChatDefaults(host, _backend).then((stored) {
-        if (ref.mounted && _host == host) state = stored;
+      readAgentChatDefaults(_arg.host, _arg.backend).then((stored) {
+        if (ref.mounted) state = stored;
       }),
     );
-    return _withKnownDefaults(_backend, const AgentChatDefaults());
+    return _withKnownDefaults(_arg.backend, const AgentChatDefaults());
   }
 
   /// A pick for new chats; null leaves that one to the agent.
@@ -268,6 +291,7 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
       mode: identical(mode, _keep) ? d.mode : mode as String?,
       effort: identical(effort, _keep) ? d.effort : effort as String?,
       serviceTier: identical(serviceTier, _keep) ? d.serviceTier : serviceTier as String?,
+      loaded: true,
       learned: d.learned,
       models: d.models,
       modes: d.modes,
@@ -286,11 +310,12 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
       mode: d.mode,
       effort: d.effort,
       serviceTier: d.serviceTier,
+      loaded: true,
       learned: true,
       models: caps.models,
       modes: caps.modes,
-      efforts: caps.efforts.isNotEmpty ? caps.efforts : agentKnownEfforts(_backend),
-      serviceTiers: caps.serviceTiers.isNotEmpty ? caps.serviceTiers : agentKnownServiceTiers(_backend),
+      efforts: caps.efforts.isNotEmpty ? caps.efforts : agentKnownEfforts(_arg.backend),
+      serviceTiers: caps.serviceTiers.isNotEmpty ? caps.serviceTiers : agentKnownServiceTiers(_arg.backend),
       images: caps.images,
       commands: caps.commands.isEmpty ? d.commands : caps.commands,
     ),
@@ -303,6 +328,7 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
       mode: d.mode,
       effort: d.effort,
       serviceTier: d.serviceTier,
+      loaded: true,
       learned: d.learned,
       models: d.models,
       modes: d.modes,
@@ -327,6 +353,7 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
         mode: d.mode,
         effort: d.effort,
         serviceTier: d.serviceTier,
+        loaded: true,
         learned: false,
         models: const [],
         modes: d.modes,
@@ -345,6 +372,7 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
       mode: d.mode,
       effort: d.effort,
       serviceTier: d.serviceTier,
+      loaded: true,
       learned: options.isNotEmpty || d.learned,
       models: options,
       modes: d.modes,
@@ -375,13 +403,63 @@ class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
   /// Read, change and write against storage, not [state], which may not have
   /// loaded yet.
   Future<void> _update(AgentChatDefaults Function(AgentChatDefaults) change) async {
-    final host = _host;
-    final next = change(await readAgentChatDefaults(host, _backend));
+    final next = change(await readAgentChatDefaults(_arg.host, _arg.backend));
     try {
-      await (await SharedPreferences.getInstance()).setString(_defaultsKey(host, _backend), jsonEncode(next.toJson()));
+      await (await SharedPreferences.getInstance()).setString(
+        _defaultsKey(_arg.host, _arg.backend),
+        jsonEncode(next.toJson()),
+      );
     } catch (_) {}
-    if (ref.mounted && _host == host) state = next;
+    if (ref.mounted) state = next;
   }
+}
+
+final agentHostDefaultsProvider =
+    NotifierProvider.family<AgentHostDefaultsController, AgentChatDefaults, AgentHostBackend>(
+      AgentHostDefaultsController.new,
+    );
+
+/// One agent's new-chat defaults on the active Host.
+class AgentChatDefaultsController extends Notifier<AgentChatDefaults> {
+  AgentChatDefaultsController(this._backend);
+
+  final String _backend;
+  late HostRef _host;
+
+  @override
+  AgentChatDefaults build() {
+    _host = ref.watch(activeHostProvider);
+    return ref.watch(agentHostDefaultsProvider((host: _host, backend: _backend)));
+  }
+
+  /// A pick for new chats; null leaves that one to the agent.
+  Future<void> pick({
+    Object? model = _keep,
+    Object? mode = _keep,
+    Object? effort = _keep,
+    Object? serviceTier = _keep,
+  }) => ref
+      .read(agentHostDefaultsProvider((host: _host, backend: _backend)).notifier)
+      .pick(model: model, mode: mode, effort: effort, serviceTier: serviceTier);
+
+  /// Keeps what an open session of this agent offers. A session that listed
+  /// no commands (it may not have got to it yet) leaves the last list alone.
+  Future<void> learn(AgentSessionCapabilities caps) =>
+      ref.read(agentHostDefaultsProvider((host: _host, backend: _backend)).notifier).learn(caps);
+
+  /// The session's commands changed (a skill was added, the list arrived late).
+  Future<void> learnCommands(List<AgentCommand> commands) =>
+      ref.read(agentHostDefaultsProvider((host: _host, backend: _backend)).notifier).learnCommands(commands);
+
+  /// Immediately synchronizes Codex's cached model list from the Host's model channels.
+  Future<void> syncCodexChannelModels(ModelChannels? all, {String? preferredModel}) => ref
+      .read(agentHostDefaultsProvider((host: _host, backend: _backend)).notifier)
+      .syncCodexChannelModels(all, preferredModel: preferredModel);
+
+  /// Immediately synchronizes Claude's cached model list from the Host's model channels.
+  Future<void> syncClaudeChannelModels(ModelChannels? all, {String? preferredModel}) => ref
+      .read(agentHostDefaultsProvider((host: _host, backend: _backend)).notifier)
+      .syncClaudeChannelModels(all, preferredModel: preferredModel);
 }
 
 const _keep = Object();
@@ -393,8 +471,10 @@ final agentChatDefaultsProvider = NotifierProvider.family<AgentChatDefaultsContr
 /// What the chat's model, thinking-depth and mode controls show and offer: the
 /// open session's own, or before one opens, what a new chat will start on (the
 /// new-chat defaults, among the choices the agent's last session offered).
+/// An asleep saved conversation shows its own pending/last mode rather than
+/// borrowing new-chat defaults.
 /// [unknown]: no session of this agent has been seen, so there is nothing to
-/// offer yet.
+/// offer yet for models/efforts.
 final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>((ref) {
   final view = ref.watch(agentChatProvider);
   if (view.started) return (view: view, unknown: false);
@@ -427,6 +507,7 @@ final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>
       }
     }
   }
+  final modes = defaults.modes.isNotEmpty ? defaults.modes : agentKnownModes(view.backendId);
   final efforts = defaults.efforts.isNotEmpty ? defaults.efforts : agentKnownEfforts(view.backendId);
   final serviceTiers = defaults.serviceTiers.isNotEmpty
       ? defaults.serviceTiers
@@ -436,8 +517,8 @@ final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>
       AgentSessionCapabilities(
         model: model,
         models: models,
-        mode: defaults.mode,
-        modes: defaults.modes,
+        mode: view.saved != null ? (view.pendingMode ?? view.transcript.mode) : defaults.mode,
+        modes: modes,
         effort: defaults.effort,
         efforts: efforts,
         serviceTier: defaults.serviceTier,
@@ -472,9 +553,17 @@ Future<void> pickAgentServiceTier(WidgetRef ref, String? serviceTier) async {
   await ref.read(agentChatDefaultsProvider(view.backendId).notifier).pick(serviceTier: serviceTier);
 }
 
-/// As [pickAgentModel], for the permission mode.
-Future<void> pickAgentMode(WidgetRef ref, String mode) {
+/// Picks the permission mode: switches a live session (returning an error
+/// message on failure), stores a per-conversation pending mode on an asleep
+/// chat without changing new-chat defaults, or updates new-chat defaults on a
+/// fresh chat.
+Future<String?> pickAgentMode(WidgetRef ref, String mode) async {
   final view = ref.read(agentChatProvider);
   if (view.started) return ref.read(agentChatProvider.notifier).setMode(mode);
-  return ref.read(agentChatDefaultsProvider(view.backendId).notifier).pick(mode: mode);
+  if (view.saved != null) {
+    ref.read(agentChatProvider.notifier).setPendingMode(mode);
+    return null;
+  }
+  await ref.read(agentChatDefaultsProvider(view.backendId).notifier).pick(mode: mode);
+  return null;
 }
