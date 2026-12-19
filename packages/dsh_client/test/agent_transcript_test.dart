@@ -55,6 +55,43 @@ Event turnEnd(String kind, [int turn = 1]) => {
 T only<T>(AgentTranscript transcript) => transcript.items.whereType<T>().single;
 
 void main() {
+  test('an untitled session follows real prompts on replay and live updates', () {
+    final transcript = AgentTranscript()..reset([user(1, '  first\n  topic ')]);
+    expect(transcript.displayTitle(null), 'first topic');
+    transcript.apply([
+      user(2, 'next topic', id: 'c2'),
+      user(3, 'system', source: 'injected'),
+      user(4, 'output', source: 'command-output'),
+      user(5, 'alert', source: 'notification'),
+      {...user(6, 'peer'), 'sender': 'other'},
+      {...user(7, 'child'), 'parentCallId': 'child'},
+      user(8, '  '),
+    ]);
+    expect(transcript.displayTitle(''), 'next topic');
+    expect(transcript.displayTitle('saved title'), 'saved title');
+    transcript.apply([{'type': 'session.reset'}]);
+    expect(transcript.displayTitle(null), isNull);
+    final prefix = 'a' * 47;
+    transcript.reset([user(1, '${prefix}e\u0301more')]);
+    expect(transcript.displayTitle(null), '${prefix}e\u0301');
+    transcript.reset(const []);
+    expect(transcript.displayTitle(null), isNull);
+  });
+
+  test('native titles and explicit renames take precedence over prompt previews', () {
+    final transcript = AgentTranscript()
+      ..reset([
+        {'type': 'session.ready', 'title': 'native'},
+        user(1, 'a topic'),
+      ]);
+    expect(transcript.displayTitle(null), 'native');
+    transcript.apply([
+      {'type': 'session.title', 'title': 'renamed', 'source': 'user'},
+      user(2, 'something else'),
+    ]);
+    expect(transcript.displayTitle('native'), 'renamed');
+  });
+
   test('a reply streams as a draft and settles into the durable message', () {
     final transcript = AgentTranscript()
       ..reset([

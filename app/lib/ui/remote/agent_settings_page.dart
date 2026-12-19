@@ -430,26 +430,10 @@ class _NewChatDefaults extends ConsumerWidget {
     final l10n = context.l10n;
     final defaults = ref.watch(agentChatDefaultsProvider(backendId));
     final controller = ref.read(agentChatDefaultsProvider(backendId).notifier);
-    final supportsChannels = backendId == 'codex' || backendId == 'claude';
-    final channels = supportsChannels ? ref.watch(modelChannelsProvider).value : null;
-    final channelModels = switch (backendId) {
-      'codex' when codexUsesChannels(channels) => codexChannelModelOptions(channels),
-      'claude' when claudeUsesChannels(channels) => claudeChannelModelOptions(channels),
-      _ => const <AgentOption>[],
-    };
-    final backendInfo = supportsChannels
-        ? ref.watch(agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == backendId).firstOrNull))
-        : null;
-    final accountSignedIn = backendInfo != null && backendInfo.auth == 'ok' && backendInfo.apiKey == null;
-    final gateBuiltin = supportsChannels && channelModels.isEmpty && !accountSignedIn;
-    final models = channelModels.isNotEmpty
-        ? channelModels
-        : (gateBuiltin ? const <AgentOption>[] : defaults.models);
-    final learned = channelModels.isNotEmpty || (!gateBuiltin && defaults.learned);
-    final rawModel = gateBuiltin ? null : defaults.model;
-    final model = rawModel != null && (models.isEmpty || models.any((o) => o.id == rawModel))
-        ? rawModel
-        : models.firstOrNull?.id;
+    final override = ref.watch(agentModelOverrideProvider(backendId));
+    final models = override ?? defaults.models;
+    final learned = override?.isNotEmpty ?? defaults.learned;
+    final model = models.any((o) => o.id == defaults.model) ? defaults.model : models.firstOrNull?.id;
     final efforts = defaults.efforts.isNotEmpty ? defaults.efforts : agentKnownEfforts(backendId);
     final serviceTiers = defaults.serviceTiers.isNotEmpty
         ? defaults.serviceTiers

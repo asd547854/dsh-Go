@@ -77,6 +77,23 @@ export function targetIdsOf(backends) {
 const isNativeBacked = backend => ONE_ROUTE_NATIVE.includes(backend);
 const isAcpBound = backend => ACP_BOUND_BUILTIN.includes(backend) || backend.startsWith('acp:custom-');
 const primaryModelOf = channel => channel.modelSlots?.default || channel.models?.[0];
+const ROUTER_PROTOCOLS = {
+  codex: ['responses', 'openai', 'anthropic'],
+  claude: ['anthropic', 'openai', 'responses'],
+};
+
+export function routerEndpoint(channel, backend) {
+  for (const protocol of ROUTER_PROTOCOLS[backend]) {
+    const raw = channel?.endpoints?.[protocol];
+    if (typeof raw === 'string' && raw.trim()) return { protocol, baseUrl: raw.trim().replace(/\/+$/, '') };
+  }
+  return null;
+}
+
+export function routerModels(channel) {
+  if (Array.isArray(channel.models) && channel.models.length) return channel.models;
+  return channel.modelSlots?.default ? [channel.modelSlots.default] : [];
+}
 
 /** How pi takes the channel: its own provider's key login, a custom endpoint, or not at all. */
 function piRoute(channel, offers, auth) {
@@ -94,14 +111,9 @@ function piRoute(channel, offers, auth) {
 function fitsOf(channel, offers, targetIds, auth, routers = {}) {
   const hasEndpoints = Object.keys(channel.endpoints).length > 0;
   const isGateway = channel.transport === 'gateway';
-  const hasModels = channel.models.length > 0 || Boolean(channel.modelSlots?.default);
-  const codexRoutable = hasModels && typeof channel.endpoints.responses === 'string' && channel.endpoints.responses.trim() !== '';
-  const claudeRoutable = hasModels && ['anthropic', 'openai', 'responses'].some(protocol =>
-    typeof channel.endpoints[protocol] === 'string' && channel.endpoints[protocol].trim() !== '');
   return targetIds.filter(backend => {
     if (backend === 'acp:pi') return piRoute(channel, offers, auth) !== undefined;
-    if (backend === 'codex' && routers.codex) return codexRoutable;
-    if (backend === 'claude' && routers.claude) return claudeRoutable;
+    if (routers[backend]) return routerModels(channel).length > 0 && routerEndpoint(channel, backend) !== null;
     if (isGateway) return hasEndpoints;
     if (backend === 'claude') return channel.endpoints.anthropic !== undefined;
     if (backend === 'codex') return channel.endpoints.responses !== undefined;
@@ -723,6 +735,8 @@ export class ModelChannels {
     if (typeof key !== 'string' || !key) {
       throw new AgentError('missing-key', 'this channel has no saved API key on this host; save a key first');
     }
+    // The hub writes one aggregate loopback profile. Never stage a direct profile for a translated endpoint.
+    if (this.#routers[backend]) return;
     const isGateway = channel.transport === 'gateway';
     const gw = isGateway ? await ensureGateway?.(backend === 'acp:pi' ? `acp:pi:${channel.id}` : backend) : undefined;
     if (isGateway && !gw) throw new AgentError('gateway-unavailable', 'local channel gateway is not available');

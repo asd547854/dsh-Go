@@ -12,7 +12,6 @@ import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_backend_state.dart';
 import '../../../state/agent_transcript_cache.dart';
-import '../../../state/connection_state.dart';
 import '../../../state/hosts_state.dart';
 import '../../../state/session_search.dart' show folderLabel;
 import '../../../state/workspaces_state.dart';

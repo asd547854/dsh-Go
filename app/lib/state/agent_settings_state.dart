@@ -467,6 +467,26 @@ final agentChatDefaultsProvider = NotifierProvider.family<AgentChatDefaultsContr
   AgentChatDefaultsController.new,
 );
 
+/// Null keeps the session's own list. An empty override explicitly hides it,
+/// including while the route is unknown or an active channel has no models.
+final agentModelOverrideProvider = Provider.autoDispose.family<List<AgentOption>?, String>((ref, backend) {
+  if (!hasAgentRouter(backend)) return null;
+  final listing = ref.watch(modelChannelsProvider);
+  if (!listing.hasValue || listing.hasError || listing.isReloading) return const [];
+  final all = listing.value;
+  if (all?.usedBy(backend) != null) {
+    return backend == 'codex' ? codexChannelModelOptions(all) : claudeChannelModelOptions(all);
+  }
+  final target = all?.targets.where((t) => t.backend == backend).firstOrNull;
+  if (target?.active != null) return const [];
+  final info = ref.watch(
+    agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == backend).firstOrNull),
+  );
+  if (info == null || info.apiKey != null || info.activeChannel != null) return const [];
+  // Older Hosts only reported auth, which can also be true for API keys.
+  return (info.oauth ?? info.auth) == 'ok' ? null : const [];
+});
+
 /// What the chat's model, thinking-depth and mode controls show and offer: the
 /// open session's own, or before one opens, what a new chat will start on (the
 /// new-chat defaults, among the choices the agent's last session offered).
@@ -476,36 +496,16 @@ final agentChatDefaultsProvider = NotifierProvider.family<AgentChatDefaultsContr
 /// offer yet for models/efforts.
 final agentChatControlsProvider = Provider<({AgentChatView view, bool unknown})>((ref) {
   final view = ref.watch(agentChatProvider);
-  if (view.started) return (view: view, unknown: false);
-  final defaults = ref.watch(agentChatDefaultsProvider(view.backendId));
-  var models = defaults.models;
-  var model = defaults.model;
-  var learned = defaults.learned;
-  if (view.backendId == 'codex' || view.backendId == 'claude') {
-    final channels = ref.watch(modelChannelsProvider).value;
-    final channelModels = switch (view.backendId) {
-      'codex' when codexUsesChannels(channels) => codexChannelModelOptions(channels),
-      'claude' when claudeUsesChannels(channels) => claudeChannelModelOptions(channels),
-      _ => const <AgentOption>[],
-    };
-    if (channelModels.isNotEmpty) {
-      models = channelModels;
-      if (model == null || !channelModels.any((o) => o.id == model)) {
-        model = channelModels.first.id;
-      }
-      learned = true;
-    } else {
-      final info = ref.watch(
-        agentBackendsProvider.select((s) => s.value?.backends.where((b) => b.id == view.backendId).firstOrNull),
-      );
-      final accountSignedIn = info != null && info.auth == 'ok' && info.apiKey == null;
-      if (!accountSignedIn) {
-        models = const [];
-        model = null;
-        learned = false;
-      }
-    }
+  final override = ref.watch(agentModelOverrideProvider(view.backendId));
+  if (view.started) {
+    // Only the Host can confirm a running session's selected model.
+    final live = override == null ? view : view.withCapabilities(view.capabilities.copyWith(models: override));
+    return (view: live, unknown: false);
   }
+  final defaults = ref.watch(agentChatDefaultsProvider(view.backendId));
+  final models = override ?? defaults.models;
+  final model = override == null || models.any((o) => o.id == defaults.model) ? defaults.model : models.firstOrNull?.id;
+  final learned = override?.isNotEmpty ?? defaults.learned;
   final modes = defaults.modes.isNotEmpty ? defaults.modes : agentKnownModes(view.backendId);
   final efforts = defaults.efforts.isNotEmpty ? defaults.efforts : agentKnownEfforts(view.backendId);
   final serviceTiers = defaults.serviceTiers.isNotEmpty

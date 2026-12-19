@@ -227,6 +227,88 @@ test('aggregates multiple responses channels, proxies SSE with prefix stripped, 
   assert.equal(f.codexChannels().channels.some(r => r.id === CODEX_ROUTER_ID), false);
 });
 
+test('translated channels join Codex on demand; Chat JSON and Anthropic SSE return Responses', async t => {
+  const seen = [];
+  const url = await startMockUpstream(t, async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    seen.push({ url: req.url, headers: req.headers, body });
+    if (req.url === '/v1/messages') {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1","usage":{"input_tokens":3}}}\n\n');
+      res.write('event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello"}}\n\n');
+      res.end('event: message_stop\ndata: {"type":"message_stop"}\n\n');
+    } else {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'answer' }, finish_reason: 'stop' }] }));
+    }
+  });
+  const f = fixture(t, { onlyBackends: ['codex', 'claude'] });
+  const chat = await f.run({
+    op: 'channel-save', name: 'Chat', endpoints: { openai: url }, models: ['same'], key: 'chat-key',
+  });
+  assert.ok(chat.result.channel.fits.includes('codex'));
+  assert.ok(!chat.result.channel.uses.includes('codex'));
+  assert.equal(f.codexChannels().active, undefined);
+  const enabled = await f.run({ op: 'channel-use', channelId: 'chat', backend: 'codex', on: true });
+  assert.equal(enabled.ok, true);
+  assert.equal(f.codexPrefs().model, 'Chat/same');
+  const messages = await f.run({
+    op: 'channel-save', name: 'Messages', endpoints: { anthropic: url }, modelSlots: { default: 'same' }, key: 'messages-key',
+  });
+  assert.ok(messages.result.channel.uses.includes('codex'));
+  const state = f.codexChannels();
+  assert.deepEqual(state.channels.map(row => row.id), [CODEX_ROUTER_ID]);
+  const router = state.channels[0];
+  assert.deepEqual(Object.keys(router.models), ['Chat/same', 'Messages/same']);
+  const post = body => fetch(`${router.baseUrl}/v1/responses`, { method: 'POST', body: JSON.stringify(body) });
+  vendor.fileCodexPrefs(join(process.env.DSH_HOME, '..', 'agents', 'backends', 'codex')).write({ serviceTier: 'ultrafast' });
+
+  const reply = await post({ model: 'Chat/same', input: 'question', reasoning: { effort: 'high' } });
+  assert.equal(reply.status, 200);
+  const decoded = await reply.json();
+  assert.equal(decoded.model, 'Chat/same');
+  assert.equal(decoded.output[0].content[0].text, 'answer');
+  assert.equal(seen[0].url, '/v1/chat/completions');
+  assert.equal(seen[0].headers.authorization, 'Bearer chat-key');
+  assert.equal(seen[0].body.model, 'same');
+  assert.equal(seen[0].body.reasoning_effort, 'high');
+  assert.equal(seen[0].body.service_tier, 'ultrafast');
+
+  const next = { input: 'follow up', previous_response_id: decoded.id };
+  assert.equal((await post({ model: 'Messages/same', ...next })).status, 400);
+  assert.equal((await post({ model: 'Chat/same', ...next })).status, 200);
+  assert.deepEqual(seen[1].body.messages.map(m => m.content), ['question', 'answer', 'follow up']);
+
+  const stream = await post({ model: 'Messages/same', input: 'hi', reasoning: { effort: 'low' }, stream: true });
+  assert.equal(stream.status, 200);
+  const text = await stream.text();
+  assert.match(text, /event: response.output_text.delta/);
+  assert.match(text, /"delta":"hello"/);
+  assert.match(text, /event: response.completed/);
+  assert.match(text, /"model":"Messages\/same"/);
+  assert.equal(seen[2].headers['x-api-key'], 'messages-key');
+  assert.equal(seen[2].headers['anthropic-version'], '2023-06-01');
+  assert.equal(seen[2].body.model, 'same');
+  assert.equal(seen[2].body.thinking.budget_tokens, 2048);
+  assert.equal(seen[2].body.service_tier, undefined);
+
+  await f.run({ op: 'channel-remove', channelId: 'messages' });
+  assert.equal((await post({ model: 'Messages/same', input: 'stale' })).status, 400);
+  assert.equal(seen.length, 3);
+  await f.run({ op: 'channel-use', backend: 'codex', channelId: null });
+  await f.run({ op: 'channel-save', name: 'Other', endpoints: { anthropic: url }, models: ['new'], key: 'other-key' });
+  assert.equal(f.codexChannels().active, undefined);
+  await f.run({
+    op: 'channel-save', name: 'Native', endpoints: { openai: url, responses: url }, models: ['same'], key: 'native-key',
+  });
+  assert.equal(f.codexPrefs().model, 'Native/same');
+  await post({ model: 'Native/same', input: 'native' });
+  assert.equal(seen.at(-1).url, '/v1/responses');
+  assert.equal(seen.at(-1).body.input, 'native');
+});
+
 test('session-delete closes a live session first and archives it via backend catalog', async t => {
   const f = fixture(t);
   const opened = await f.run({ op: 'open', backend: 'codex', target: { kind: 'resume', sessionId: 't1', cwd: '/work' } });

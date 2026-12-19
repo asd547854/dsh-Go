@@ -52,25 +52,24 @@ String _dshProtocol(ProviderApi api) => switch (api) {
 bool channelFitsDsh(Map<String, String> endpoints, List<String> models) =>
     presetOfEndpoints(endpoints) == null && dshApiOf(endpoints) != null && models.isNotEmpty;
 
-/// Picks the best Claude-usable endpoint URL on [channel] (`anthropic` > `openai` > `responses`).
-String? claudeChannelEndpoint(ModelChannel channel) {
-  for (final protocol in const ['anthropic', 'openai', 'responses']) {
-    final url = channel.endpoints[protocol];
-    if (url != null && url.trim().isNotEmpty) return url.trim();
-  }
-  return null;
-}
+List<String> _routedModels(ModelChannel channel) =>
+    channel.models.isEmpty ? [?channel.modelSlots['default']] : channel.models;
 
-List<AgentOption> _channelModelOptions(ModelChannels? all, bool Function(ModelChannel channel) match) {
+List<AgentOption> _channelModelOptions(ModelChannels? all, String backend) {
   if (all == null) return const [];
   final seen = <String>{};
   final options = <AgentOption>[];
-  for (final channel in all.channels) {
-    if (!match(channel) || channel.models.isEmpty) continue;
-    for (final raw in channel.models) {
+  // Match the Codex router's native-first order without reordering either group.
+  bool native(ModelChannel channel) => channel.endpoints['responses']?.trim().isNotEmpty ?? false;
+  final channels = backend == 'codex'
+      ? all.channels.where(native).followedBy(all.channels.where((channel) => !native(channel)))
+      : all.channels;
+  for (final channel in channels) {
+    if (agentRouterEndpoint(backend, channel.endpoints) == null) continue;
+    for (final raw in _routedModels(channel)) {
       final model = raw.trim();
       if (model.isEmpty) continue;
-      final id = '${channel.name}/$model';
+      final id = '${channel.name.trim()}/$model';
       if (seen.add(id)) {
         options.add(AgentOption(id: id, label: id));
       }
@@ -80,14 +79,10 @@ List<AgentOption> _channelModelOptions(ModelChannels? all, bool Function(ModelCh
 }
 
 /// All Codex-compatible models from the Host's channels, prefixed with their channel name.
-List<AgentOption> codexChannelModelOptions(ModelChannels? all) => _channelModelOptions(all, (channel) {
-  final url = channel.endpoints['responses'];
-  return url != null && url.trim().isNotEmpty;
-});
+List<AgentOption> codexChannelModelOptions(ModelChannels? all) => _channelModelOptions(all, 'codex');
 
 /// All Claude-compatible models from the Host's channels, prefixed with their channel name.
-List<AgentOption> claudeChannelModelOptions(ModelChannels? all) =>
-    _channelModelOptions(all, (channel) => claudeChannelEndpoint(channel) != null);
+List<AgentOption> claudeChannelModelOptions(ModelChannels? all) => _channelModelOptions(all, 'claude');
 
 /// Whether Codex is currently configured to use any model channel.
 bool codexUsesChannels(ModelChannels? all) =>
@@ -117,21 +112,25 @@ class ModelChannelActions {
   }
 
   Future<void> _syncDefaults(AgentChannel channel, {String? codexPreferredModel, String? claudePreferredModel}) async {
+    final previous = _ref.read(modelChannelsProvider).value;
     final ModelChannels fresh;
     try {
       fresh = await channel.modelChannels();
     } catch (_) {
       return;
     }
+    // An unrelated channel edit must not clear an account's learned models.
     await Future.wait([
-      _ref.read(agentChatDefaultsProvider('codex').notifier).syncCodexChannelModels(
-        fresh,
-        preferredModel: codexPreferredModel,
-      ),
-      _ref.read(agentChatDefaultsProvider('claude').notifier).syncClaudeChannelModels(
-        fresh,
-        preferredModel: claudePreferredModel,
-      ),
+      if (previous == null || codexUsesChannels(previous) || codexUsesChannels(fresh))
+        _ref.read(agentChatDefaultsProvider('codex').notifier).syncCodexChannelModels(
+          fresh,
+          preferredModel: codexPreferredModel,
+        ),
+      if (previous == null || claudeUsesChannels(previous) || claudeUsesChannels(fresh))
+        _ref.read(agentChatDefaultsProvider('claude').notifier).syncClaudeChannelModels(
+          fresh,
+          preferredModel: claudePreferredModel,
+        ),
     ]);
   }
 
@@ -210,8 +209,9 @@ class ModelChannelActions {
   /// several at once (pi).
   Future<ModelChannel> use(String id, String backend, {required bool on}) => _ask((channel) async {
     final result = await channel.useModelChannel(id, backend, on: on);
-    if (backend == 'codex' || backend == 'claude') {
-      final preferred = on && result.models.isNotEmpty ? '${result.name}/${result.models.first}' : null;
+    if (hasAgentRouter(backend)) {
+      final first = _routedModels(result).firstOrNull;
+      final preferred = on && first != null ? '${result.name.trim()}/${first.trim()}' : null;
       await _syncDefaults(
         channel,
         codexPreferredModel: backend == 'codex' ? preferred : null,

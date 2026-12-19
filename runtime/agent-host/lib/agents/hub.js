@@ -51,8 +51,8 @@ import { PeerServer } from './peer-server.js';
 import { PeerDefaults } from './peer-defaults.js';
 import { Peers } from './peers.js';
 import { Rooms } from './rooms.js';
-import { activeChannelSummary, listChannelModels, ModelChannels, targetIdsOf } from './channels.js';
-import { startClaudeRouter, claudeRoutableEndpoint, claudeModelKey } from './claude-router.js';
+import { activeChannelSummary, listChannelModels, ModelChannels, routerModels, targetIdsOf } from './channels.js';
+import { startClaudeRouter, claudeModelKey } from './claude-router.js';
 import { startCodexRouter, codexModelKey } from './codex-router.js';
 import { SessionCost } from './session-cost.js';
 import { DEFAULT_MODE_OPTION, isAutoApprovablePermission, isBypassMode, SessionModes, SYNTHETIC_BYPASS_OPTION } from './session-modes.js';
@@ -1076,13 +1076,12 @@ export class AgentHub {
       });
       const channel = result.channel;
       if (channel && this.#codexRouterOption) {
-        const routable = typeof channel.endpoints?.responses === 'string'
-          && channel.endpoints.responses.trim() !== '' && channel.models.length > 0;
-        await this.#syncCodexRouter(module, { mode: isNew && routable ? 'activate' : 'sync' });
+        // Translated endpoints join an active router, but adding one for Claude must not replace a Codex login.
+        const activate = isNew && channel.fits.includes('codex') && channel.endpoints.responses?.trim();
+        await this.#syncCodexRouter(module, { mode: activate ? 'activate' : 'sync' });
       }
       if (channel && this.#claudeRouterOption) {
-        const routable = claudeRoutableEndpoint(channel) !== null && channel.models.length > 0;
-        await this.#syncClaudeRouter(module, { mode: isNew && routable ? 'activate' : 'sync' });
+        await this.#syncClaudeRouter(module, { mode: isNew && channel.fits.includes('claude') ? 'activate' : 'sync' });
       }
       if (channel) {
         result.channel = (await channels.list(targetIds)).find(row => row.id === channel.id) ?? channel;
@@ -1113,15 +1112,12 @@ export class AgentHub {
         targetIds,
         ensureGateway: target => this.#ensureGateway(target),
       });
+      const model = on && used.channel ? routerModels(used.channel)[0] : undefined;
       if (backendId === 'codex' && this.#codexRouterOption) {
-        const preferredModel = on && used.channel?.models?.[0]
-          ? codexModelKey(used.channel.name, used.channel.models[0])
-          : undefined;
+        const preferredModel = model ? codexModelKey(used.channel.name, model) : undefined;
         await this.#syncCodexRouter(module, { mode: on ? 'activate' : 'deactivate', preferredModel });
       } else if (backendId === 'claude' && this.#claudeRouterOption) {
-        const preferredModel = on && used.channel?.models?.[0]
-          ? claudeModelKey(used.channel.name, used.channel.models[0])
-          : undefined;
+        const preferredModel = model ? claudeModelKey(used.channel.name, model) : undefined;
         await this.#syncClaudeRouter(module, { mode: on ? 'activate' : 'deactivate', preferredModel });
       }
       const { channels: rows, activeByBackend, gatewayByBackend } = await channels.snapshot(targetIds);

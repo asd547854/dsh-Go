@@ -422,12 +422,7 @@ class AgentChatView {
   );
   bool get running => transcript.running;
 
-  /// The session's own title; until its log says one, the list's.
-  String? get title {
-    final title = transcript.title;
-    if (title != null && title.isNotEmpty) return title;
-    return session?.title ?? saved?.title;
-  }
+  String? get title => transcript.displayTitle(session?.title ?? saved?.title);
 
   String? get model => transcript.model ?? capabilities.model;
   String? get mode => pendingMode ?? transcript.mode ?? capabilities.mode;
@@ -691,12 +686,11 @@ class AgentChatController extends Notifier<AgentChatView> {
   AgentConversation _conversationOf(AgentLiveSession session) {
     final known = _recalled[_keyPref(_host, _backend)];
     final same = known != null && known.sessionId == session.sessionId;
-    final title = _transcript.title;
     return (
       sessionId: session.sessionId,
       // The folder it was opened from: where the agent keeps it.
       cwd: same && known.cwd.isNotEmpty ? known.cwd : session.cwd,
-      title: title != null && title.isNotEmpty ? title : session.title ?? (same ? known.title : ''),
+      title: _transcript.displayTitle(session.title) ?? (same ? known.title : ''),
     );
   }
 

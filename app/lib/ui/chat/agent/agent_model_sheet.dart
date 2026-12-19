@@ -29,6 +29,7 @@ import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_backend_state.dart';
 import '../../../state/agent_settings_state.dart';
+import '../../../state/model_channel_presets.dart' show hasAgentRouter;
 import '../../common/app_sheet.dart';
 import '../../common/segmented_pill.dart';
 import '../../common/sheet_title_bar.dart';
@@ -66,7 +67,7 @@ String? _shortSpeedLabel(String? id) => switch (id) {
   final model = view.model;
   final name =
       caps.models.where((o) => o.id == model).firstOrNull?.label ??
-      agentShortModel(model) ??
+      (hasAgentRouter(view.backendId) ? null : agentShortModel(model)) ??
       (caps.models.isEmpty || !view.started ? l10n.agentModelDefault : l10n.viewModelSelect);
   final effort = switch (view.effort) {
     final id? => effortLabel(id, caps.efforts.where((o) => o.id == id).firstOrNull?.label),
@@ -229,7 +230,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
       ),
     );
     // An agent that picks its model itself still shows which one it runs.
-    final models = caps.models.isNotEmpty
+    final models = caps.models.isNotEmpty || hasAgentRouter(view.backendId)
         ? caps.models
         : [if (view.model case final id?) AgentOption(id: id, label: agentShortModel(id) ?? id)];
     final model = _model ?? view.model;

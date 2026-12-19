@@ -1,11 +1,12 @@
-// Local OpenAI Responses loopback router for Codex: exposes models from every
-// configured `responses` channel under `<channelName>/<modelId>` and forwards
-// each request with the upstream channel's base URL, bearer key and raw model id.
+// Local Responses router for Codex. Prefer native Responses and translate
+// OpenAI Chat or Anthropic Messages when that is what the channel serves.
 import { createServer } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { credentialScopeOf, writeJson } from './api-keys.js';
+import { routerEndpoint, routerModels } from './channels.js';
+import { createLruCache, createStreamTranslator, translateRequest, translateResponse } from './gateway-translate.js';
 
 export const CODEX_ROUTER_ID = 'codex-router';
 export const CODEX_ROUTER_NAME = 'All Channels';
@@ -14,7 +15,7 @@ export const DEFAULT_CODEX_ROUTER_PORT = 18789;
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const HOP_BY_HOP_REQ = new Set([
   'host', 'content-length', 'connection', 'transfer-encoding',
-  'authorization', 'accept-encoding', 'keep-alive', 'proxy-connection', 'upgrade',
+  'authorization', 'x-api-key', 'x-goog-api-key', 'accept-encoding', 'keep-alive', 'proxy-connection', 'upgrade',
 ]);
 const HOP_BY_HOP_RES = new Set([
   'content-encoding', 'content-length', 'transfer-encoding', 'connection', 'keep-alive',
@@ -56,21 +57,27 @@ export function collectCodexRoutes({ module, dataRoot }) {
   const knownIds = new Set();
 
   if (Array.isArray(modelChannels)) {
+    // Keep the original Responses default when translated channels were registered earlier.
+    const native = channel => Number(routerEndpoint(channel, 'codex')?.protocol === 'responses');
+    modelChannels.sort((a, b) => native(b) - native(a));
     for (const channel of modelChannels) {
       if (!channel || typeof channel.id !== 'string' || typeof channel.name !== 'string') continue;
       knownIds.add(channel.id);
       if (typeof channel.native?.codex === 'string') knownIds.add(channel.native.codex);
-      const baseUrl = typeof channel.endpoints?.responses === 'string'
-        ? channel.endpoints.responses.trim().replace(/\/+$/, '') : '';
-      if (!baseUrl || !Array.isArray(channel.models) || channel.models.length === 0) continue;
+      const endpoint = routerEndpoint(channel, 'codex');
+      const ids = routerModels(channel);
+      if (!endpoint || !ids.length) continue;
       const tokenRef = channelTokenRef(module, dataRoot, channel.id);
-      for (const rawModel of channel.models) {
+      for (const rawModel of ids) {
         if (typeof rawModel !== 'string') continue;
         const model = rawModel.trim();
         if (!model) continue;
         const key = codexModelKey(channel.name.trim(), model);
         if (routes.has(key)) continue;
-        routes.set(key, { channelId: channel.id, channelName: channel.name.trim(), baseUrl, model, tokenRef });
+        routes.set(key, {
+          channelId: channel.id, channelName: channel.name.trim(), ...endpoint, model, tokenRef,
+          authHeader: channel.authHeader, headers: channel.headers,
+        });
         models[key] = key;
       }
     }
@@ -88,7 +95,7 @@ export function collectCodexRoutes({ module, dataRoot }) {
         if (!raw) continue;
         const key = codexModelKey(channelName, raw);
         if (routes.has(key)) continue;
-        routes.set(key, { channelId: row.id, channelName, baseUrl, model: raw, tokenRef: row.tokenRef });
+        routes.set(key, { channelId: row.id, channelName, protocol: 'responses', baseUrl, model: raw, tokenRef: row.tokenRef });
         models[key] = key;
       }
     }
@@ -189,17 +196,40 @@ function resolveRoute(routes, requestedModel) {
     for (const route of routes.values()) {
       if (route.model === requestedModel) return route;
     }
+    if (requestedModel.includes('/')) return undefined;
   }
   return routes.values().next().value;
 }
 
-function targetUrlOf(baseUrl, reqUrl) {
+function targetUrlOf({ protocol, baseUrl }, reqUrl) {
+  if (protocol === 'openai') return baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
+  if (protocol === 'anthropic') {
+    if (baseUrl.endsWith('/messages')) return baseUrl;
+    return baseUrl.endsWith('/v1') ? `${baseUrl}/messages` : `${baseUrl}/v1/messages`;
+  }
   let path = typeof reqUrl === 'string' && reqUrl.length > 0 ? reqUrl : '/responses';
   if (!path.startsWith('/')) path = `/${path}`;
   if (baseUrl.endsWith('/v1') && (path === '/v1' || path.startsWith('/v1/') || path.startsWith('/v1?'))) {
     path = path.slice(3) || '/';
   }
   return `${baseUrl}${path}`;
+}
+
+async function sendTranslated(res, upstream, route, options) {
+  if (!options.stream) {
+    const reply = translateResponse(route.protocol, 'responses', await upstream.json(), options);
+    return sendJson(res, upstream.status, reply);
+  }
+  const translator = createStreamTranslator(route.protocol, 'responses', options);
+  res.setHeader('content-type', 'text/event-stream; charset=utf-8');
+  res.setHeader('cache-control', 'no-cache');
+  for await (const chunk of Readable.fromWeb(upstream.body).setEncoding('utf8')) {
+    const { frames } = translator.push(chunk);
+    if (frames.length) res.write(frames.join(''));
+  }
+  const tail = translator.finish();
+  if (!tail.receivedUpstreamEvent) throw new Error('No events in upstream response stream');
+  res.end(tail.frames.join(''));
 }
 
 /** Starts the loopback HTTP/SSE router on `127.0.0.1` and returns lifecycle + sync controls. */
@@ -212,6 +242,7 @@ export function startCodexRouter({
 } = {}) {
   let actualPort = 0;
   let closed = false;
+  const history = createLruCache();
 
   const server = createServer(async (req, res) => {
     try {
@@ -254,35 +285,64 @@ export function startCodexRouter({
         return sendJson(res, 401, { error: { message: `Missing API key for channel ${route.channelName}`, type: 'authentication_error' } });
       }
 
+      const translated = route.protocol !== 'responses';
+      let forwarded = { ...body, model: route.model };
+      let options;
+      if (translated) {
+        if (pathname !== '/responses' && pathname !== '/v1/responses') {
+          return sendJson(res, 400, { error: { message: 'This operation requires a native Responses endpoint', type: 'invalid_request_error' } });
+        }
+        // A previous_response_id must never replay a conversation through a different channel.
+        const scope = `${route.channelId}:${route.protocol}:${route.baseUrl}:`;
+        const { ir, body: request } = translateRequest('responses', route.protocol, body, {
+          model: route.model, passReasoningEffort: true, responseStore: { get: id => history.get(scope + id) },
+        });
+        forwarded = request;
+        options = {
+          model: codexModelKey(route.channelName, route.model), stream: ir.stream,
+          onResponsesCompleted({ responseId, outputItems }) {
+            const { instructions, items } = ir._responsesHistory;
+            history.set(scope + responseId, { instructions, items: [...items, ...outputItems] });
+          },
+        };
+      }
       const prefsServiceTier = readJsonSafe(join(dataRoot, 'backends', 'codex', 'prefs.json'))?.serviceTier;
-      const forwarded = { ...body, model: route.model };
-      if (prefsServiceTier === 'fast' || prefsServiceTier === 'ultrafast') {
+      if (route.protocol !== 'anthropic' && (prefsServiceTier === 'fast' || prefsServiceTier === 'ultrafast')) {
         forwarded.service_tier = prefsServiceTier;
       } else {
         delete forwarded.service_tier;
       }
       const upstreamBody = JSON.stringify(forwarded);
       const headers = {};
-      for (const [k, v] of Object.entries(req.headers)) {
+      const incoming = translated ? route.headers ?? {} : { ...req.headers, ...route.headers };
+      for (const [k, v] of Object.entries(incoming)) {
         const lower = k.toLowerCase();
         if (HOP_BY_HOP_REQ.has(lower) || v === undefined) continue;
         headers[lower] = Array.isArray(v) ? v.join(', ') : v;
       }
-      headers.authorization = `Bearer ${apiKey}`;
+      if (route.protocol === 'anthropic') headers['anthropic-version'] ??= '2023-06-01';
+      const auth = route.authHeader ?? (route.protocol === 'anthropic' ? 'x-api-key' : 'bearer');
+      if (auth === 'x-api-key' || auth === 'x-goog-api-key') headers[auth] = apiKey;
+      else headers.authorization = `Bearer ${apiKey}`;
       headers['content-type'] = 'application/json';
 
       const ac = new AbortController();
-      req.on('close', () => {
+      res.on('close', () => {
         if (!res.writableEnded) ac.abort();
       });
 
-      const targetUrl = targetUrlOf(route.baseUrl, req.url);
+      const targetUrl = targetUrlOf(route, req.url);
       const upstream = await fetch(targetUrl, {
         method: 'POST',
         headers,
         body: upstreamBody,
         signal: ac.signal,
+        redirect: 'manual',
       });
+      if (translated && upstream.ok) {
+        await sendTranslated(res, upstream, route, options);
+        return;
+      }
 
       const outHeaders = {};
       upstream.headers.forEach((value, key) => {

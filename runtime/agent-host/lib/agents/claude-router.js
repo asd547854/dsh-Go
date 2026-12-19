@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { credentialScopeOf, writeJson } from './api-keys.js';
+import { routerEndpoint, routerModels } from './channels.js';
 
 export const CLAUDE_ROUTER_ID = 'claude-router';
 export const CLAUDE_ROUTER_NAME = 'All Channels';
@@ -21,7 +22,6 @@ const HOP_BY_HOP_REQ = new Set([
 const HOP_BY_HOP_RES = new Set([
   'content-encoding', 'content-length', 'transfer-encoding', 'connection', 'keep-alive',
 ]);
-const CLAUDE_PROTOCOL_ORDER = ['anthropic', 'openai', 'responses'];
 
 export const claudeModelKey = (channelName, modelId) => `${channelName}/${modelId}`;
 
@@ -54,15 +54,7 @@ function readJsonSafe(file) {
 
 /** Picks the best Claude-usable endpoint on a channel (`anthropic` > `openai` > `responses`). */
 export function claudeRoutableEndpoint(channel) {
-  const endpoints = channel?.endpoints;
-  if (!endpoints || typeof endpoints !== 'object') return null;
-  for (const protocol of CLAUDE_PROTOCOL_ORDER) {
-    const raw = endpoints[protocol];
-    if (typeof raw === 'string' && raw.trim() !== '') {
-      return { protocol, baseUrl: raw.trim().replace(/\/+$/, '') };
-    }
-  }
-  return null;
+  return routerEndpoint(channel, 'claude');
 }
 
 /** Collects every Claude-routable model across `model-channels.json` and legacy Claude rows. */
@@ -81,10 +73,11 @@ export function collectClaudeRoutes({ module, dataRoot }) {
       knownIds.add(channel.id);
       if (typeof channel.native?.claude === 'string') knownIds.add(channel.native.claude);
       const picked = claudeRoutableEndpoint(channel);
-      if (!picked || !Array.isArray(channel.models) || channel.models.length === 0) continue;
+      const ids = routerModels(channel);
+      if (!picked || !ids.length) continue;
       const tokenRef = channelTokenRef(module, dataRoot, channel.id);
       const channelName = channel.name.trim();
-      for (const rawModel of channel.models) {
+      for (const rawModel of ids) {
         if (typeof rawModel !== 'string') continue;
         const model = rawModel.trim();
         if (!model) continue;

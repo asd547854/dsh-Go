@@ -13,6 +13,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:characters/characters.dart';
+
 import 'json.dart';
 import 'models.dart';
 import 'transcript.dart';
@@ -230,6 +232,15 @@ class AgentTranscript {
   String status = 'idle';
   String? model;
   String? title;
+  String? _promptTitle;
+
+  /// A backend title (including a rename) wins over a rolling prompt preview.
+  String? displayTitle(String? sessionTitle) {
+    if (title?.isNotEmpty == true) return title;
+    if (sessionTitle != null && sessionTitle.isNotEmpty) return sessionTitle;
+    return _promptTitle;
+  }
+
   String? mode;
   bool syntheticBypass = false;
   String? effort;
@@ -321,6 +332,7 @@ class AgentTranscript {
   }
 
   void _clear() {
+    _promptTitle = null;
     _order.clear();
     _items.clear();
     _attemptRow.clear();
@@ -692,6 +704,10 @@ class AgentTranscript {
     final images = [for (final image in asListOrEmpty(event['images'])) ?AgentImage.fromJson(image)];
     if (images.isNotEmpty) _images['u$seq'] = images;
     final sender = asString(event['sender']);
+    if (source == 'user' && sender == null && !lane) {
+      final prompt = text.trim();
+      if (prompt.isNotEmpty) _promptTitle = prompt.replaceAll(RegExp(r'\s+'), ' ').characters.take(48).toString();
+    }
     _put(
       'u:$id',
       UserChatItem(

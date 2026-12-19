@@ -611,6 +611,7 @@ class AgentSessionCapabilities {
   /// [effort] / [serviceTier] null clears them (the backend's default); omitted keeps them.
   AgentSessionCapabilities copyWith({
     String? model,
+    List<AgentOption>? models,
     String? mode,
     bool? syntheticBypass,
     Object? effort = _keep,
@@ -623,7 +624,7 @@ class AgentSessionCapabilities {
     questions: questions,
     imageLimits: imageLimits,
     model: model ?? this.model,
-    models: models,
+    models: models ?? this.models,
     mode: mode ?? this.mode,
     modes: modes,
     syntheticBypass: syntheticBypass ?? this.syntheticBypass,

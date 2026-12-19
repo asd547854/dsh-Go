@@ -105,9 +105,13 @@ class _ModelChannelPageState extends ConsumerState<ModelChannelPage> with FieldP
     piProvider: _draft.piProvider,
   );
 
+  bool get _hasModel =>
+      _draft.models.isNotEmpty ||
+      _targets.any((target) => target.many && hasAgentRouter(target.backend) && _couldServe(target));
+
   void _edited() => setState(() {
     if (_draft.badEndpoint != _badProtocol) _endpointError = null;
-    if (_draft.models.isNotEmpty) _modelError = null;
+    if (_hasModel) _modelError = null;
     _error = null;
   });
 
@@ -136,7 +140,7 @@ class _ModelChannelPageState extends ConsumerState<ModelChannelPage> with FieldP
       _badProtocol = _draft.badEndpoint;
       _endpointError = _badProtocol == null ? null : l10n.agentApiKeyUrlInvalid;
       // A known service's agents know its models; an address of one's own has to name them.
-      _modelError = presetOfEndpoints(endpoints) == null && _draft.models.isEmpty ? l10n.channelModelsMissing : null;
+      _modelError = presetOfEndpoints(endpoints) == null && !_hasModel ? l10n.channelModelsMissing : null;
       _error = null;
     });
     if (_keyError != null || _endpointError != null || _modelError != null) return;

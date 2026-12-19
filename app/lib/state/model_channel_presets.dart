@@ -97,6 +97,20 @@ ChannelPreset? presetOf(ModelChannel channel) => presetOfEndpoints(channel.endpo
 /// An address the channel answers on: a URL, or Gemini's empty one (Google's own).
 bool _answers(String protocol, String url) => url.isNotEmpty || protocol == 'gemini';
 
+bool hasAgentRouter(String backend) => backend == 'codex' || backend == 'claude';
+
+/// The fork's loopback routers prefer the agent's native wire protocol.
+String? agentRouterEndpoint(String backend, Map<String, String> endpoints) {
+  final protocols = backend == 'codex'
+      ? const ['responses', 'openai', 'anthropic']
+      : const ['anthropic', 'openai', 'responses'];
+  for (final protocol in protocols) {
+    final url = endpoints[protocol]?.trim();
+    if (url != null && url.isNotEmpty) return url;
+  }
+  return null;
+}
+
 /// Whether [target] could run on a channel as the form has it. Through the
 /// Host's gateway any address serves any agent; a direct channel has to speak
 /// the agent's own protocol. The Host has the last word once it is saved
@@ -110,11 +124,10 @@ bool channelCouldServe(
   String? piProvider,
 }) {
   if (!endpoints.entries.any((entry) => _answers(entry.key, entry.value))) return false;
-  // pi holds the channel as one of its providers: through the gateway by the
-  // models named (its own provider name is not used there), directly also by
-  // that name.
   if (target.many) {
     final named = models.isNotEmpty || (modelSlots['default']?.isNotEmpty ?? false);
+    if (hasAgentRouter(target.backend)) return named && agentRouterEndpoint(target.backend, endpoints) != null;
+    // Pi can also use the provider name directly.
     return transport == 'gateway' ? named : piProvider != null || named;
   }
   if (transport == 'gateway' || target.nativeProtocol == 'multi') return true;
@@ -125,7 +138,7 @@ bool channelCouldServe(
 /// Whether [target] reaches [channel] through the gateway translating its own
 /// protocol into one the channel speaks.
 bool channelTranslatesFor(ModelChannelTarget target, ModelChannel channel) =>
-    channel.transport == 'gateway' &&
+    (channel.transport == 'gateway' || (target.many && hasAgentRouter(target.backend))) &&
     target.nativeProtocol != 'multi' &&
     !channel.endpoints.containsKey(target.nativeProtocol);
 
