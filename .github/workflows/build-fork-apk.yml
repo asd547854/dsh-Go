@@ -95,6 +95,9 @@ jobs:
 
       - name: Use committed localization sources for the fork build
         run: |
+          # Flutter assemble schedules gen_localizations whenever l10n.yaml exists,
+          # even when pub get has generation disabled in pubspec.yaml.
+          mv app/l10n.yaml "$RUNNER_TEMP/fork-l10n.yaml"
           python3 - <<'PY'
           from pathlib import Path
 
@@ -161,6 +164,7 @@ jobs:
             args+=(--run)
           fi
           bash tooling/build-apk.sh "${args[@]}"
+          git diff --exit-code -- app/lib/l10n
 
       - name: Verify APK against fork signing certificate
         run: |
