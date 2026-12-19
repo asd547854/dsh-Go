@@ -1252,7 +1252,7 @@ class L10nZh extends L10n {
   String get activityTraceOutputLimit => '输出达到上限';
 
   @override
-  String get activityTraceEngineRestarted => '引擎重启，已中断';
+  String get activityTraceEngineRestarted => '本轮已中断';
 
   @override
   String get activityTraceBlocked => '已被拦截';
@@ -2264,6 +2264,454 @@ class L10nZh extends L10n {
 
   @override
   String get agentLoginFailed => '这次没能登录';
+
+  @override
+  String get agentBackendChecking => '正在检测…';
+
+  @override
+  String get agentBackendBroken => '检测异常';
+
+  @override
+  String get agentBackendNeedsComponent => '已找到 CLI · 需装组件';
+
+  @override
+  String get agentScanRescan => '重新扫描';
+
+  @override
+  String get agentScanRescanning => '正在扫描…';
+
+  @override
+  String get agentScanCliGroup => 'CLI 与路径';
+
+  @override
+  String get agentScanExecutablePath => '程序路径';
+
+  @override
+  String get agentScanSourceOverride => '自定义路径';
+
+  @override
+  String get agentScanSourceEnv => '环境变量';
+
+  @override
+  String get agentScanSourceNative => '官方安装';
+
+  @override
+  String get agentScanOffPathTag => '不在 PATH 中';
+
+  @override
+  String get agentScanOffPathHint => '这个 CLI 在本机常见工具目录中找到，但不在当前终端的 PATH 中。DSH Go 可以直接调用它。';
+
+  @override
+  String agentScanNeedsComponentHint(String name) {
+    return '已检测到本机 $name CLI，补装运行组件后即可在 DSH Go 中使用。';
+  }
+
+  @override
+  String get agentScanInstallComponent => '安装运行组件';
+
+  @override
+  String get agentScanBrokenFallback => '找到了程序，但检查版本或启动时出错。可以重试扫描，或在下方指定正确的可执行路径。';
+
+  @override
+  String get agentScanCustomPath => '自定义 CLI 路径';
+
+  @override
+  String get agentScanAutoDetect => '自动检测';
+
+  @override
+  String get agentScanCustomPathHint => '填入可执行文件的完整路径，留空将恢复自动检测。';
+
+  @override
+  String get agentScanBrowseFile => '选择文件';
+
+  @override
+  String get agentScanSaveAndCheck => '保存并检测';
+
+  @override
+  String get agentScanResetAuto => '恢复自动检测';
+
+  @override
+  String get agentScanPathSaved => '已更新 CLI 路径';
+
+  @override
+  String get agentScanPathReset => '已恢复自动检测';
+
+  @override
+  String get agentScanManualConfig => '手动配置引擎路径';
+
+  @override
+  String get agentScanManualConfigHint => '为 Claude、Codex 等指定主机上的可执行文件路径';
+
+  @override
+  String get agentWslTitle => 'WSL 环境';
+
+  @override
+  String get agentWslScanToggle => '扫描 WSL 中的 CLI';
+
+  @override
+  String get agentWslNoAutoWake => '仅扫描正在运行的发行版；休眠中的发行版显示上次快照，不会自动唤醒。';
+
+  @override
+  String get agentWslRunning => '运行中';
+
+  @override
+  String get agentWslAsleep => '休眠中 · 快照';
+
+  @override
+  String get agentWslNoClis => '未发现 Agent CLI';
+
+  @override
+  String get agentWslNoDistros => '未检测到可扫描的 WSL 发行版';
+
+  @override
+  String get agentWslFoundIn => 'WSL 中已安装';
+
+  @override
+  String agentWslToggleFailed(String detail) {
+    return '切换失败：$detail';
+  }
+
+  @override
+  String get agentStartupTitle => '默认启动项';
+
+  @override
+  String get agentStartupSubtitle => '打开应用时直接进入的引擎';
+
+  @override
+  String get agentStartupNote => '按主机单独保存；临时切换聊天或打开历史会话不会覆盖此设置。';
+
+  @override
+  String get agentStartupLastUsed => '跟随上次';
+
+  @override
+  String get agentStartupLastUsedSubtitle => '启动时回到上次使用的引擎';
+
+  @override
+  String get agentStartupUnavailable => '当前未检测到，可保留或重新选择';
+
+  @override
+  String get channelOfficial => '官方登录';
+
+  @override
+  String get channelOfficialTitle => '官方登录（OAuth）';
+
+  @override
+  String get channelOfficialHint => '用 Agent 自家的账号或订阅';
+
+  @override
+  String get channelOfficialGroup => '官方登录';
+
+  @override
+  String get channelCustomGroup => '自定义与第三方渠道';
+
+  @override
+  String get channelOauthSignedIn => '已登录';
+
+  @override
+  String get channelOauthMissing => '未登录';
+
+  @override
+  String get channelOauthUnknown => '状态未知';
+
+  @override
+  String get channelInUse => '使用中';
+
+  @override
+  String get channelTransportGateway => '网关';
+
+  @override
+  String get channelTransportGatewayLong => '本地网关（推荐）';
+
+  @override
+  String get channelTransportDirect => '直连';
+
+  @override
+  String get channelTransportGatewayHint => '经主机本地网关转发：能跨协议互转、切换不用重启、可设故障转移';
+
+  @override
+  String get channelTransportDirectHint => '把地址和 Key 直接写进 Agent 配置；只给协议对得上的 Agent 用，切换要重启会话';
+
+  @override
+  String get channelTranslated => '协议转译';
+
+  @override
+  String get channelTranslatedNote => '经本地网关转译';
+
+  @override
+  String get channelActions => '更多操作';
+
+  @override
+  String get channelEdit => '编辑';
+
+  @override
+  String get channelProbe => '测速';
+
+  @override
+  String get channelProbeHint => '看看现在能不能连上、要多久';
+
+  @override
+  String get channelProbeTitle => '测试连接';
+
+  @override
+  String get channelProbeRun => '测试';
+
+  @override
+  String get channelProbeIdle => '保存前先试一下能不能连上';
+
+  @override
+  String get channelProbing => '正在连接…';
+
+  @override
+  String get channelProbeOk => '连接正常';
+
+  @override
+  String get channelProbeChat => '对话探活';
+
+  @override
+  String channelProbeModels(int count) {
+    return '/models 返回 $count 个模型';
+  }
+
+  @override
+  String get channelProbeFailed => '连不上';
+
+  @override
+  String channelAddForAgent(String agent) {
+    return '填一个服务商或中转站的 Key，给 $agent 换条路';
+  }
+
+  @override
+  String get channelAgentNote => '走网关的渠道切换后下条消息就生效；直连或从官方登录切过来，正在进行的会话要重启才换。';
+
+  @override
+  String get channelAgentSubtitle => '官方登录和下面的渠道，点一下就切换';
+
+  @override
+  String get channelAllView => '全部渠道';
+
+  @override
+  String get channelAccountsNote => '官方登录是各家自己的，不能共用；点一下 Agent 看它的全部选择。';
+
+  @override
+  String channelProtocolCount(int count) {
+    return '$count 种协议';
+  }
+
+  @override
+  String get channelGateway => '本地网关';
+
+  @override
+  String get channelGatewayOff => '没在运行 · 有 Agent 走网关渠道时自动启动';
+
+  @override
+  String channelGatewayRoutes(int count) {
+    return '$count 条路由';
+  }
+
+  @override
+  String channelGatewayTranslated(int count) {
+    return '跨协议 $count';
+  }
+
+  @override
+  String channelGatewayFailovers(int count) {
+    return '故障转移 $count 次';
+  }
+
+  @override
+  String channelGatewayRequests(int count) {
+    return '$count 次请求';
+  }
+
+  @override
+  String get channelGatewayIdle => '还没有 Agent 经过网关';
+
+  @override
+  String channelSwitchedHot(String name) {
+    return '已切到 $name，下条消息生效';
+  }
+
+  @override
+  String channelSwitchedNewChats(String name) {
+    return '已切到 $name，新对话生效';
+  }
+
+  @override
+  String get channelRestartTitle => '正在进行的会话还走旧的路';
+
+  @override
+  String channelRestartBody(String agent, String name) {
+    return '$agent 有会话正在运行。现在重启，它们会改走「$name」，对话记录和工作目录都保留；也可以只让新对话生效。';
+  }
+
+  @override
+  String get channelRestartLater => '仅新对话生效';
+
+  @override
+  String get channelRestartNow => '立即重启当前会话';
+
+  @override
+  String channelRestarted(String name) {
+    return '会话已重启，改走 $name';
+  }
+
+  @override
+  String get channelSavedRestartHint => '渠道已保存；正在进行的会话重启后改走它';
+
+  @override
+  String get channelSheetTitle => '切换渠道';
+
+  @override
+  String channelSheetTitleOf(String agent) {
+    return '$agent 走哪条路';
+  }
+
+  @override
+  String get channelManage => '管理与新增渠道';
+
+  @override
+  String get channelCurrent => '当前渠道';
+
+  @override
+  String channelCurrentLabel(String label) {
+    return '当前渠道：$label，点按切换';
+  }
+
+  @override
+  String get channelSlashLabel => '切换渠道';
+
+  @override
+  String get channelSlashHint => '在官方登录和自定义渠道之间切换';
+
+  @override
+  String get channelSignInRow => '自定义渠道 / API Key';
+
+  @override
+  String get channelSignInRowHint => '第三方中转、聚合站或自己的 Key，和官方登录随时切换';
+
+  @override
+  String get channelPreset => '快捷预设';
+
+  @override
+  String get channelPresetHint => '点一下填好地址和模型，所有内容都还能改';
+
+  @override
+  String get channelNote => '备注（可选）';
+
+  @override
+  String get channelNoteHint => '比如：公司账号、按量计费';
+
+  @override
+  String get channelEndpoints => '接口地址';
+
+  @override
+  String channelEndpointOf(String protocol) {
+    return '$protocol 地址';
+  }
+
+  @override
+  String get channelEndpointAdd => '添加其他协议地址';
+
+  @override
+  String get channelEndpointAddHint => '聚合中转站可以同时填几种协议，同一把 Key 给多个 Agent 复用';
+
+  @override
+  String get channelModelsHint => '点「拉取模型」从服务商获取，或在下面手动添加';
+
+  @override
+  String get channelModelsFetch => '拉取模型';
+
+  @override
+  String get channelModelsEmpty => '还没有模型';
+
+  @override
+  String get channelModelTypeHint => '手动添加模型名，回车添加';
+
+  @override
+  String get channelModelAdd => '添加模型';
+
+  @override
+  String get channelModelsMissing => '至少要一个模型：拉取或手动添加';
+
+  @override
+  String get channelNeedsAddressAndKey => '先填好地址和 Key';
+
+  @override
+  String get channelAdvanced => '高级配置';
+
+  @override
+  String get channelAdvancedHint => '接入方式、分档模型、鉴权头、故障转移、请求头';
+
+  @override
+  String get channelTransport => '接入方式';
+
+  @override
+  String get channelSlots => '分档模型（Claude Code）';
+
+  @override
+  String get channelSlotsHint => 'Claude Code 按档位要模型时各用哪个；留空用默认模型';
+
+  @override
+  String get channelSlotSubagent => '子代理';
+
+  @override
+  String get channelSlotFast => '快速';
+
+  @override
+  String get channelOauthFromFile => '登录凭据在本机配置文件里';
+
+  @override
+  String get channelOauthFromEnv => '登录令牌来自环境变量';
+
+  @override
+  String get channelOauthFromKeychain => '登录凭据在系统钥匙串里';
+
+  @override
+  String get channelOauthFromCli => '登录状态由 CLI 报告';
+
+  @override
+  String get channelKeyLost => '主机上找不到这条渠道的 Key，请重新填写';
+
+  @override
+  String get channelKeyLostShort => '缺少 API Key';
+
+  @override
+  String get channelAuthHeader => '鉴权头';
+
+  @override
+  String get channelAuthAuto => '自动';
+
+  @override
+  String get channelFallback => '故障转移备选';
+
+  @override
+  String channelFallbackHint(int count) {
+    return '这条连不上时网关依次改用它们，最多 $count 条';
+  }
+
+  @override
+  String get channelHeaders => '自定义请求头';
+
+  @override
+  String get channelHeadersHint => '随每个请求发给服务商';
+
+  @override
+  String get channelExtraEnv => '附加环境变量';
+
+  @override
+  String get channelExtraEnvHint => '启动自定义 ACP 或 CLI Agent 时额外带上';
+
+  @override
+  String get channelPairAdd => '添加';
+
+  @override
+  String get channelPairValue => '值';
+
+  @override
+  String get channelUsers => '启用到哪些 Agent';
+
+  @override
+  String get channelUsersNote => '开着的 Agent 新对话走这条渠道；走网关时协议不同的 Agent 也能用。';
 
   @override
   String get agentSendSteer => '插话中';
@@ -6620,7 +7068,7 @@ class L10nZh extends L10n {
   String get chatTurnBlocked => '本轮已被拦截';
 
   @override
-  String get chatTurnEngineRestarted => '引擎重启过，本轮已中断';
+  String get chatTurnEngineRestarted => '本轮已中断，或仍在其他引擎进程中运行';
 
   @override
   String get chatSignInAgain => '重新登录';
@@ -10682,6 +11130,114 @@ class L10nZh extends L10n {
   String get desktopSoundsSection => '声音';
 
   @override
+  String get desktopKeyPasteAttachment => '粘贴图片或文件';
+
+  @override
+  String get desktopDropTitle => '松手添加附件';
+
+  @override
+  String desktopDropTitleCount(int count) {
+    return '松手添加 $count 个附件';
+  }
+
+  @override
+  String get desktopDropHint => '支持图片和常见文件';
+
+  @override
+  String get desktopDropImagesOnlyHint => '当前仅支持图片';
+
+  @override
+  String get desktopFoldersNotSupported => '暂不支持直接附加文件夹';
+
+  @override
+  String get desktopStepPrefs => '偏好';
+
+  @override
+  String get desktopBack => '上一步';
+
+  @override
+  String get desktopAutoStart => '开机自动启动';
+
+  @override
+  String get desktopAutoStartHint => '登录 Windows 时自动启动并最小化到系统托盘，保持本机主机随时在线';
+
+  @override
+  String get desktopReopenWizard => '重新打开安装向导';
+
+  @override
+  String get desktopReopenWizardHint => '再次检查本机 Agent、桌面偏好、手机配对与防火墙设置';
+
+  @override
+  String get desktopPrefsTitle => '按你的习惯配置桌面端';
+
+  @override
+  String get desktopPrefsText => '现在就能即时预览外观与后台习惯，之后随时可在设置里调整。';
+
+  @override
+  String get desktopPrefsAutoUpdate => '自动检查桌面端更新';
+
+  @override
+  String get desktopPrefsAutoUpdateHint => '每天静默检查新版本，支持应用内一键下载并无感覆盖升级';
+
+  @override
+  String desktopScanSummaryReady(int count) {
+    return '$count 个已就绪';
+  }
+
+  @override
+  String desktopScanSummaryInstallable(int count) {
+    return '$count 个可一键安装';
+  }
+
+  @override
+  String desktopScanSummarySignIn(int count) {
+    return '$count 个待登录';
+  }
+
+  @override
+  String get desktopPhoneStepsTitle => '三步完成配对';
+
+  @override
+  String get desktopPhoneStep1 => '打开手机端 DSH Go，进入「设备」页';
+
+  @override
+  String get desktopPhoneStep2 => '点右上角扫码，对准左侧二维码';
+
+  @override
+  String get desktopPhoneStep3 => '同一局域网直连，外出自动切换加密中继';
+
+  @override
+  String get desktopFirewallAllowed => '已放行局域网入站连接';
+
+  @override
+  String get desktopReadyCardAgents => '本机 Agent';
+
+  @override
+  String get desktopReadyCardAgentsNone => '随时可在 Agent 页一键安装';
+
+  @override
+  String get desktopReadyCardDesktop => '桌面偏好';
+
+  @override
+  String get desktopReadyCardPhone => '手机配对';
+
+  @override
+  String get desktopReadyCardPhoneLater => '稍后可在设备页扫码';
+
+  @override
+  String desktopUpdateAvailablePill(String version) {
+    return '发现新版本 $version';
+  }
+
+  @override
+  String desktopUpdateReadyPill(String version) {
+    return '新版本 $version 已就绪';
+  }
+
+  @override
+  String get desktopWindowTrayHardwareRender => '恢复硬件渲染并重启';
+
+  @override
   String get desktopWindowTrayOpen => '打开';
 
   @override
@@ -10691,7 +11247,13 @@ class L10nZh extends L10n {
   String get desktopWindowTrayQuit => '退出';
 
   @override
+  String get desktopWindowTraySoftwareRender => '使用软件渲染重启';
+
+  @override
   String get desktopWindowTrayTip => 'DSH Go';
+
+  @override
+  String get desktopWindowTrayCheckUpdate => '检查更新';
 
   @override
   String get automaticDiagnosticsRecover => '恢复本地记录';
@@ -14532,6 +15094,79 @@ class L10nZh extends L10n {
   String get hiveMsgSessionReset => '原会话未恢复，已在新会话继续';
 
   @override
+  String roomSeatActions(String name) {
+    return '管理成员 $name';
+  }
+
+  @override
+  String get roomManage => '管理群';
+
+  @override
+  String get roomSeatRename => '改名';
+
+  @override
+  String roomSeatRenameTitle(String name) {
+    return '重命名 $name';
+  }
+
+  @override
+  String get roomSeatRenameHint => '输入新昵称';
+
+  @override
+  String get roomSeatRenameCaption => '留空可恢复默认名称；不含空格便于 @提及';
+
+  @override
+  String get roomSeatRebind => '重绑新会话';
+
+  @override
+  String get roomSeatRebindAbout => '清除旧会话绑定，下次发言时开新会话接着做';
+
+  @override
+  String get roomSeatRebindAgent => '更换为其他 Agent';
+
+  @override
+  String get roomSeatRebindAgentAbout => '保留席位与历史记录，换另一个在线 Agent 接手';
+
+  @override
+  String get roomSeatRemove => '移出群聊';
+
+  @override
+  String roomSeatRemoveTitle(String name) {
+    return '移出 $name？';
+  }
+
+  @override
+  String get roomSeatRemoveBody => '它正在处理的任务会放回看板给其他成员；之前的群内发言记录与它的独立对话都会保留。';
+
+  @override
+  String get roomSeatRemoveConfirm => '移出';
+
+  @override
+  String get roomDelete => '删除群';
+
+  @override
+  String roomDeleteTitle(String title) {
+    return '删除群「$title」？';
+  }
+
+  @override
+  String get roomDeleteBody => '会停止群内正在进行的工作，并删除这个群的讨论记录、任务看板和群内附件；各 Agent 各自的独立对话与工作区文件都会保留。删除后无法恢复。';
+
+  @override
+  String get roomDeleteConfirm => '删除群';
+
+  @override
+  String get hivePairSshNode => '配对为电脑节点';
+
+  @override
+  String get hivePairSshNodeAbout => '直接配对该主机上的 Agent 服务，无须经过 SSH 也能跨设备互通';
+
+  @override
+  String hivePairSshNodeDone(String name) {
+    return '已配对 $name';
+  }
+
+  @override
   String get hostDetailsConnectionType => '连接方式';
 
   @override
@@ -16281,6 +16916,18 @@ class L10nZh extends L10n {
 
   @override
   String get localeEn => 'English';
+
+  @override
+  String get localeJa => '日本語';
+
+  @override
+  String get localeRu => 'Русский';
+
+  @override
+  String get localeEs => 'Español';
+
+  @override
+  String get localeKo => '한국어';
 
   @override
   String get localEnvChooseTitle => 'DSH 在哪里运行？';
@@ -22854,10 +23501,19 @@ class L10nZh extends L10n {
   String get remoteAttachOnly => '只连接';
 
   @override
+  String get remoteAgentsOnly => '仅 Agent';
+
+  @override
   String get remoteManagedHelp => '自动启动或复用托管 DSH；若已有实例无法复用，不会自动替换。';
 
   @override
   String get remoteAttachOnlyHelp => '仅转发到远端 127.0.0.1 指定端口，不启停或重启 DSH。';
+
+  @override
+  String get remoteAgentsOnlyHelp => '跳过 DSH，仅连接远端 Agent 主机（Antigravity、Codex、Claude、蜂群等），需要 Node 22+。';
+
+  @override
+  String get remoteAgentsOnlyConnected => '已连接 SSH（仅 Agent）';
 
   @override
   String get remoteDshPort => '远端 DSH 端口';
@@ -23891,6 +24547,18 @@ class L10nZh extends L10n {
 
   @override
   String get remotePrivateKey => '私钥';
+
+  @override
+  String get remotePrivateKeySavedKeep => '已保存私钥（留空保持不变）';
+
+  @override
+  String get remotePasswordSavedKeep => '已保存密码（留空保持不变）';
+
+  @override
+  String get remotePassphraseSavedKeep => '已保存私钥密码（留空保持不变）';
+
+  @override
+  String get remoteAttachTokenSavedKeep => '已保存登录令牌（留空保持不变）';
 
   @override
   String get remoteShow => '显示';
@@ -25419,6 +26087,9 @@ class L10nZh extends L10n {
 
   @override
   String get searchKwAgents => 'Agent,Claude,Codex,Antigravity,agy,外部 Agent,登录 Agent,权限模式,跳过权限';
+
+  @override
+  String get searchKwAgentChannels => '自定义渠道,第三方渠道,第三方中转,中转站,聚合站,API Key,官方登录,OAuth,本地网关,切换渠道';
 
   @override
   String get selfUpdateTransport => '安装路线';
@@ -27811,7 +28482,7 @@ class L10nZh extends L10n {
   String get stateAlertTurnBlocked => '这一轮被拦截了';
 
   @override
-  String get stateAlertEngineRestarted => '已中断 · 引擎重启过';
+  String get stateAlertEngineRestarted => '已中断 · 本轮未正常结束';
 
   @override
   String get stateAlertMissingKey => '出错了 · 还没有配置密钥';
@@ -33314,6 +33985,15 @@ class L10nZh extends L10n {
   String updateDownloadingPercent(int percent) {
     return '正在下载 $percent%';
   }
+
+  @override
+  String get updateDesktopInstallRestart => '安装并重启';
+
+  @override
+  String get updateDesktopInstallingNote => '正在启动安装程序，应用将自动关闭并在更新完成后重新打开。';
+
+  @override
+  String get updateDesktopOpenInstaller => '手动打开安装程序';
 
   @override
   String get usageStatsTitle => '发送匿名使用统计';

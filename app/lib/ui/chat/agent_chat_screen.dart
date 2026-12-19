@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../desktop/clipboard_attachments.dart';
 import '../../desktop/platform.dart';
+import '../../desktop/ui/file_drop_overlay.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../notify/chat_alerts.dart' show AlertKind, approvalText, questionText;
@@ -40,6 +42,8 @@ import '../pets/pet_stage.dart';
 import '../remote/agent_inventory_pages.dart';
 import '../remote/agent_settings_page.dart';
 import '../remote/agent_sign_in_page.dart';
+import '../remote/channels/agent_channel_sheet.dart';
+import '../remote/channels/channel_bits.dart' show agentHasChannels;
 import '../session/agent_conversation_panel.dart' show AgentConversationPanel, openAgentDetail;
 import '../terminal/terminal_open.dart';
 import '../theme/theme.dart';
@@ -523,6 +527,33 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     _addDrafts([picture]);
   }
 
+  Future<bool> _pasteDesktop() async {
+    final key = _draftKey;
+    final picked = await readDesktopClipboardAttachments(
+      ref.read(desktopClipboardProvider),
+      limit: maxAttachments - _drafts.length,
+      heldBytes: totalAttachmentBytes(_drafts),
+    );
+    if (picked == null) return false;
+    if (!mounted || key != _draftKey) return true;
+    if (picked.attachments.isNotEmpty) Feel.tick();
+    _addDrafts(picked.attachments, problem: picked.problem);
+    return true;
+  }
+
+  Future<void> _dropFiles(List<String> paths) async {
+    if (paths.isEmpty) return;
+    final key = _draftKey;
+    final picked = await readAttachmentFilePaths(
+      paths,
+      limit: maxAttachments - _drafts.length,
+      heldBytes: totalAttachmentBytes(_drafts),
+    );
+    if (!mounted || key != _draftKey) return;
+    if (picked.attachments.isNotEmpty) Feel.tick();
+    _addDrafts(picked.attachments, problem: picked.problem);
+  }
+
   /// As DSH's: what fits goes into the tray, the first problem is said.
   void _addDrafts(List<DraftAttachment> picked, {String? problem}) {
     final view = ref.read(agentChatProvider);
@@ -594,8 +625,16 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     final shown = caps.commands.isNotEmpty
         ? view
         : view.withCapabilities(caps.copyWith(commands: ref.read(agentChatDefaultsProvider(view.backendId)).commands));
-    return agentSlashCommands(context.l10n, shown, agent: _label(view.backendId));
+    return agentSlashCommands(
+      context.l10n,
+      shown,
+      agent: _label(view.backendId),
+      channels: agentHasChannels(_backendInfo(view.backendId)),
+    );
   }
+
+  AgentBackendInfo? _backendInfo(String backendId) =>
+      ref.read(agentBackendsProvider).value?.backends.where((b) => b.id == backendId).firstOrNull;
 
   /// Whether `/login` runs the agent's own sign-in in the session; else it
   /// opens the sign-in page. Before a session opens, the Host's list says.
@@ -621,6 +660,8 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
         unawaited(_controller.send('/login'));
       case AgentSlashAction.login:
         push(AgentSignInPage.route(backend));
+      case AgentSlashAction.channel:
+        unawaited(showAgentChannelSheet(context, ref, backend));
       case AgentSlashAction.model:
         unawaited(showAgentModelSheet(context));
       case AgentSlashAction.mode:
@@ -734,7 +775,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
       _switchDraft(_keyOf(view.backendId, view.conversationKey));
     });
     _listenFeel();
-    final connection = ref.watch(activeConnectionProvider).value;
+    final connection = ref.watch(agentBackendsConnectionProvider);
     final host = ref.watch(activeHostProvider);
     final label = ref.watch(
       agentBackendsProvider.select(
@@ -791,8 +832,15 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     // As DSH's: the Host's name off this phone, live background work, and on
     // a phone the folder the conversation runs in.
     final liveTasks = view.transcript.tasks.where((t) => t.background && t.live).length;
+    // A channel in place of the official sign-in is worth knowing at a glance.
+    final channel = ref.watch(
+      agentBackendsProvider.select(
+        (s) => s.value?.backends.where((b) => b.id == view.backendId).firstOrNull?.activeChannel?.name,
+      ),
+    );
     final headerDetails = [
       if (!host.isLocal) hostLabel(host.kind, ref.watch(hostNameProvider(host))),
+      ?channel,
       if (liveTasks > 0) l10n.chatHeaderJobs(liveTasks),
       if (narrow && started) ?folderLabel(view.cwd),
     ];
@@ -1056,6 +1104,9 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                   voice: _voice,
                   onKeyEvent: _composerKey,
                   onContentInserted: connected ? _pasteContent : null,
+                  onDesktopPaste: isDesktop && connected ? _pasteDesktop : null,
+                  hasDesktopClipboardAttachment:
+                      isDesktop && connected ? () => ref.read(desktopClipboardProvider).hasAttachment() : null,
                   hasAttachments: _drafts.isNotEmpty,
                   leading: TextFieldTapRegion(
                     groupId: _composerGroup,
@@ -1088,13 +1139,19 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
       ),
     );
 
+    final droppable = DesktopDropOverlay(
+      enabled: connected,
+      onDrop: (paths) => unawaited(_dropFiles(paths)),
+      child: scaffold,
+    );
+
     // 「分享」 in here shares this conversation, not the DSH chat behind it.
     return AgentShareScope(
       title: view.title?.isNotEmpty == true ? view.title! : label,
       items: view.items,
       turns: view.turns,
       model: view.model,
-      child: _toTop == null ? scaffold : PrimaryScrollController(controller: _toTop, child: scaffold),
+      child: _toTop == null ? droppable : PrimaryScrollController(controller: _toTop, child: droppable),
     );
   }
 }

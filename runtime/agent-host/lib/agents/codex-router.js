@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { writeJson } from './api-keys.js';
+import { credentialScopeOf, writeJson } from './api-keys.js';
 
 export const CODEX_ROUTER_ID = 'codex-router';
 export const CODEX_ROUTER_NAME = 'All Channels';
@@ -21,6 +21,14 @@ const HOP_BY_HOP_RES = new Set([
 ]);
 
 export const codexModelKey = (channelName, modelId) => `${channelName}/${modelId}`;
+
+function channelTokenRef(module, dataRoot, channelId) {
+  const tokens = module.fileChannelTokens(undefined);
+  const scoped = module.channelTokenRef(`dsh-go-ch-${credentialScopeOf(dataRoot)}-${channelId}`);
+  return tokens.read(scoped) === undefined
+    ? module.channelTokenRef(`dsh-go-channel-${channelId}`)
+    : scoped;
+}
 
 function readJsonSafe(file) {
   try {
@@ -55,7 +63,7 @@ export function collectCodexRoutes({ module, dataRoot }) {
       const baseUrl = typeof channel.endpoints?.responses === 'string'
         ? channel.endpoints.responses.trim().replace(/\/+$/, '') : '';
       if (!baseUrl || !Array.isArray(channel.models) || channel.models.length === 0) continue;
-      const tokenRef = module.channelTokenRef(`dsh-go-channel-${channel.id}`);
+      const tokenRef = channelTokenRef(module, dataRoot, channel.id);
       for (const rawModel of channel.models) {
         if (typeof rawModel !== 'string') continue;
         const model = rawModel.trim();

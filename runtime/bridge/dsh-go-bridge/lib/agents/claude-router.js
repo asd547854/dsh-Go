@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { writeJson } from './api-keys.js';
+import { credentialScopeOf, writeJson } from './api-keys.js';
 
 export const CLAUDE_ROUTER_ID = 'claude-router';
 export const CLAUDE_ROUTER_NAME = 'All Channels';
@@ -24,6 +24,14 @@ const HOP_BY_HOP_RES = new Set([
 const CLAUDE_PROTOCOL_ORDER = ['anthropic', 'openai', 'responses'];
 
 export const claudeModelKey = (channelName, modelId) => `${channelName}/${modelId}`;
+
+function channelTokenRef(module, dataRoot, channelId) {
+  const tokens = module.fileChannelTokens(undefined);
+  const scoped = module.channelTokenRef(`dsh-go-ch-${credentialScopeOf(dataRoot)}-${channelId}`);
+  return tokens.read(scoped) === undefined
+    ? module.channelTokenRef(`dsh-go-channel-${channelId}`)
+    : scoped;
+}
 
 export const stripContextTag = modelId => (typeof modelId === 'string'
   ? modelId.trim().replace(/\[[^\]]*\]$/, '')
@@ -74,7 +82,7 @@ export function collectClaudeRoutes({ module, dataRoot }) {
       if (typeof channel.native?.claude === 'string') knownIds.add(channel.native.claude);
       const picked = claudeRoutableEndpoint(channel);
       if (!picked || !Array.isArray(channel.models) || channel.models.length === 0) continue;
-      const tokenRef = module.channelTokenRef(`dsh-go-channel-${channel.id}`);
+      const tokenRef = channelTokenRef(module, dataRoot, channel.id);
       const channelName = channel.name.trim();
       for (const rawModel of channel.models) {
         if (typeof rawModel !== 'string') continue;

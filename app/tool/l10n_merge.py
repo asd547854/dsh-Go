@@ -7,8 +7,8 @@
 
 Checks, all fatal (exit 1, nothing written):
   - every part is a JSON object with no duplicate keys, identifiers are lowerCamel;
-  - a key appears in only one part, and in both languages of that part;
-  - the placeholders of a key are the same in zh and en, and match its
+  - a key appears in only one part, and in every selected language of that part;
+  - the placeholders of a key are the same across all selected locales, and match its
     "@key" metadata when placeholders are declared (including an empty map);
   - plural / select blocks have unique cases and an `other` case;
   - plural categories are valid, and no exact selector shares a block with its
@@ -20,7 +20,7 @@ Usage: tool/l10n_merge.py [--check] [--no-gen] [--part AREA] [--locale LOCALE ..
   --no-gen     write the merged ARBs but skip `flutter gen-l10n`
   --part AREA  validate only AREA in every selected locale (implies --check);
                keys clashing with other parts are still reported
-  --locale    opt in to an additional complete static locale, e.g. --locale ru;
+  --locale     opt in to an additional complete static locale, e.g. --locale ru;
                repeat for more locales. zh/en are always required.
 
 Unselected locale fragments are not loaded. Partial drafts never become a
@@ -188,9 +188,9 @@ def main(argv):
     args = parser.parse_args(argv)
     for locale in args.locale:
         if not LOCALE_RE.fullmatch(locale):
-            parser.error(f'invalid locale {locale!r}; use canonical ARB form, e.g. ru, es_MX, zh_Hant')
+            parser.error(f'invalid locale {locale!r}; use canonical ARB form, e.g. fr, es_MX, zh_Hant')
         if locale in LANGS or args.locale.count(locale) > 1:
-            parser.error(f'locale {locale!r} is already selected (zh/en are always included)')
+            parser.error(f'locale {locale!r} is already selected ({"/".join(LANGS)} are always included)')
     langs = LANGS + tuple(sorted(args.locale))
     for locale in args.locale:
         base_locale = locale.split('_', 1)[0]

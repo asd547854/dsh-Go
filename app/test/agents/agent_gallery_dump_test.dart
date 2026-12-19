@@ -1414,7 +1414,7 @@ void main() {
         '6-channel-new',
         overrides: _overrides,
         route: () => MaterialPageRoute<void>(
-          builder: (_) => ModelChannelPage(targets: ModelChannels.fromJson(_channels).targets),
+          builder: (_) => ModelChannelPage(all: ModelChannels.fromJson(_channels)),
         ),
       );
       shot(
@@ -1423,14 +1423,14 @@ void main() {
         route: () => MaterialPageRoute<void>(
           builder: (_) {
             final all = ModelChannels.fromJson(_channels);
-            return ModelChannelPage(existing: all.channels.first, targets: all.targets);
+            return ModelChannelPage(existing: all.channels.first, all: all);
           },
         ),
       );
       Route<void> customChannel() => MaterialPageRoute<void>(
         builder: (_) {
           final all = ModelChannels.fromJson(_channels);
-          return ModelChannelPage(existing: all.channels[2], targets: all.targets);
+          return ModelChannelPage(existing: all.channels[2], all: all);
         },
       );
       shot('6-channel-custom', overrides: _overrides, route: customChannel);

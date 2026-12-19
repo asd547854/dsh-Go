@@ -1106,7 +1106,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         worker.execute {
             val hazards = try {
                 SafeMode.preflight(installer.rootfs, AppStrings.get(app, R.string.safe_patch_hazard)) { names ->
-                    AppStrings.get(app, R.string.safe_env_hazard, names.joinToString(if (AppStrings.isEnglish(app)) ", " else "、"))
+                    val lang = AppStrings.context(app).resources.configuration.locales[0].language
+                    val sep = if (lang == "zh" || lang == "ja") "、" else ", "
+                    AppStrings.get(app, R.string.safe_env_hazard, names.joinToString(sep))
                 }.map { it.toMap() }
             } catch (_: Exception) {
                 emptyList()
@@ -1398,7 +1400,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             val outcome = SafePolicy.onFailure(safeState, strikes, f, autoSafe(),
                 AppStrings.get(app, R.string.safe_probation_failed), AppStrings.get(app, R.string.safe_auto_started))
             val now = SystemClock.elapsedRealtime()
-            val delay = SafePolicy.autoRestartDelay(f.kind, code, readyAt?.let { now - it }, autoRestarts.toList(), now)
+            val delay = SafePolicy.autoRestartDelay(
+                f.kind, code, readyAt?.let { now - it }, autoRestarts.toList(), now,
+                expected = expected || stopGen >= runGen,
+            )
             if (!outcome.restartSafe && delay != null && DshService.isRunning) {
                 // Killed from outside after a good run (memory pressure, a phantom-process sweep): try again.
                 autoRestarts.removeAll { now - it >= 600_000L }
@@ -1407,8 +1412,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 setPhase(Phase.STARTING)
                 log("[dsh-app] killed from outside; restarting in ${delay / 1000}s", "system")
                 main.postDelayed({
-                    if (gen == runGen && stopGen < gen && phase == Phase.STARTING && process == null && DshService.isRunning) {
-                        startProcess()
+                    synchronized(this) {
+                        if (gen == runGen && stopGen < gen && phase == Phase.STARTING && process == null && DshService.isRunning) {
+                            startProcess()
+                        }
                     }
                 }, delay)
                 return

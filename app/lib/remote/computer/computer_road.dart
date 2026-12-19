@@ -34,8 +34,11 @@ abstract interface class ComputerRoad {
   /// Where the DSH of that computer, at [port] on its loopback, answers on this device.
   Future<Uri> dshAddress(int port);
 
-  /// Cuts what runs over the way now, so its readers notice and try again.
-  void dropConnections();
+  /// Cuts what runs over the way to the host now, so its readers notice and try again.
+  void dropAgents();
+
+  /// Cuts what runs over the way to DSH now, leaving the agent host untouched.
+  void dropDsh();
 
   Future<void> close();
 }
@@ -59,7 +62,10 @@ class LoopbackRoad implements ComputerRoad {
   Future<Uri> dshAddress(int port) async => _loopback(port);
 
   @override
-  void dropConnections() {}
+  void dropAgents() {}
+
+  @override
+  void dropDsh() {}
 
   @override
   Future<void> close() async {}
@@ -114,7 +120,8 @@ class GatewayRoad implements ComputerRoad {
     if (!identical(_session, session) || _closed) return;
     _session = null;
     _ready = Completer<GatewaySession>();
-    dropConnections();
+    dropAgents();
+    dropDsh();
     onBroken?.call(reason);
   }
 
@@ -126,10 +133,10 @@ class GatewayRoad implements ComputerRoad {
   }
 
   @override
-  void dropConnections() {
-    _agents?.dropConnections();
-    _dsh?.dropConnections();
-  }
+  void dropAgents() => _agents?.dropConnections();
+
+  @override
+  void dropDsh() => _dsh?.dropConnections();
 
   @override
   Future<void> close() async {
@@ -144,49 +151,19 @@ class GatewayRoad implements ComputerRoad {
 
 /// A gateway stream as the byte pipe the local forward expects.
 class GatewayTunnel implements TunnelChannel {
-  GatewayTunnel(this._stream) {
-    _sink = _TunnelSink(_stream);
-  }
+  GatewayTunnel(this._stream);
 
   final GatewayStream _stream;
-  late final _TunnelSink _sink;
 
   @override
   Stream<Uint8List> get stream => _stream.data;
 
   @override
-  StreamSink<List<int>> get sink => _sink;
+  Future<void> write(List<int> bytes) => _stream.write(bytes);
+
+  @override
+  Future<void> end() async => _stream.end();
 
   @override
   void destroy() => _stream.reset();
-}
-
-/// Writes in order, each waiting for the credit the one before it needed.
-class _TunnelSink implements StreamSink<List<int>> {
-  _TunnelSink(this._stream);
-
-  final GatewayStream _stream;
-  Future<void> _tail = Future<void>.value();
-  final _done = Completer<void>();
-
-  @override
-  void add(List<int> data) {
-    _tail = _tail.then((_) => _stream.write(data)).catchError((Object _) {});
-  }
-
-  @override
-  void addError(Object error, [StackTrace? stackTrace]) {}
-
-  @override
-  Future<void> addStream(Stream<List<int>> stream) => stream.forEach(add);
-
-  @override
-  Future<void> close() {
-    _tail = _tail.then((_) => _stream.end());
-    if (!_done.isCompleted) _done.complete();
-    return _tail;
-  }
-
-  @override
-  Future<void> get done => _done.future;
 }

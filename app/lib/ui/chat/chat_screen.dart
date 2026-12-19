@@ -16,7 +16,9 @@ import '../agents/header_agents.dart' show HeaderBack;
 import '../engine/file_sharing_actions.dart';
 import '../engine/root_maintenance_banner.dart';
 import '../../diagnostics/app_error_log.dart';
+import '../../desktop/clipboard_attachments.dart';
 import '../../desktop/platform.dart';
+import '../../desktop/ui/file_drop_overlay.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../remote/computer/computer_link.dart' show ComputerLink;
@@ -25,6 +27,7 @@ import '../../runtime/local_footprint.dart' show RuntimeMissing;
 import '../../runtime/runtime_bridge.dart' show RuntimePhase;
 import '../../runtime/runtime_state.dart' show localRuntimeProvider;
 import '../../speech/read_aloud.dart';
+import '../remote/agents_page.dart' show AgentsPage;
 import '../speech/voice_call_page.dart';
 import '../../state/agents_state.dart' show subagentParentProvider;
 import '../../state/attachments.dart';
@@ -1249,6 +1252,78 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     _addDrafts([picture]);
   }
 
+  /// Desktop Ctrl/Cmd+V or right-click Paste: reads clipboard files or image.
+  /// Returns `false` when clipboard has no attachment so plain text pastes.
+  Future<bool> _pasteDesktop() async {
+    final connection = ref.read(activeConnectionProvider).value;
+    final host = ref.read(activeHostProvider);
+    final client = connection?.client;
+    final scope = _draftScope;
+    final generation = client?.mux.generation;
+    final readyNumber = client?.mux.lastReadyGenerationNumber;
+    var hostRetired = false;
+    bool ownsDraft() =>
+        mounted &&
+        !hostRetired &&
+        identical(_draftScope, scope) &&
+        identical(ref.read(activeConnectionProvider).value?.client, client) &&
+        identical(client?.mux.generation, generation) &&
+        client?.mux.lastReadyGenerationNumber == readyNumber;
+    final hostChanges = ref.listenManual(activeHostProvider, (previous, next) {
+      if (previous != next) hostRetired = true;
+    });
+    try {
+      final picked = await readDesktopClipboardAttachments(
+        ref.read(desktopClipboardProvider),
+        limit: maxAttachments - _drafts.length,
+        heldBytes: totalAttachmentBytes(_drafts),
+        imagesOnly: !canStageFiles(connection, host),
+      );
+      if (picked == null) return false;
+      if (!ownsDraft()) return true;
+      if (picked.attachments.isNotEmpty) Feel.tick();
+      _addDrafts(picked.attachments, problem: picked.problem);
+      return true;
+    } finally {
+      hostChanges.close();
+    }
+  }
+
+  /// Files dropped onto the desktop chat window from Explorer.
+  Future<void> _dropFiles(List<String> paths) async {
+    if (paths.isEmpty) return;
+    final connection = ref.read(activeConnectionProvider).value;
+    final host = ref.read(activeHostProvider);
+    final client = connection?.client;
+    final scope = _draftScope;
+    final generation = client?.mux.generation;
+    final readyNumber = client?.mux.lastReadyGenerationNumber;
+    var hostRetired = false;
+    bool ownsDraft() =>
+        mounted &&
+        !hostRetired &&
+        identical(_draftScope, scope) &&
+        identical(ref.read(activeConnectionProvider).value?.client, client) &&
+        identical(client?.mux.generation, generation) &&
+        client?.mux.lastReadyGenerationNumber == readyNumber;
+    final hostChanges = ref.listenManual(activeHostProvider, (previous, next) {
+      if (previous != next) hostRetired = true;
+    });
+    try {
+      final picked = await readAttachmentFilePaths(
+        paths,
+        limit: maxAttachments - _drafts.length,
+        heldBytes: totalAttachmentBytes(_drafts),
+        imagesOnly: !canStageFiles(connection, host),
+      );
+      if (!ownsDraft()) return;
+      if (picked.attachments.isNotEmpty) Feel.tick();
+      _addDrafts(picked.attachments, problem: picked.problem);
+    } finally {
+      hostChanges.close();
+    }
+  }
+
   void _addDrafts(List<DraftAttachment> picked, {String? problem}) {
     final (:ok, problem: said) = admitDrafts(_drafts, picked, problem: problem);
     if (ok.isNotEmpty) {
@@ -1706,22 +1781,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     };
   }
 
-  /// What a computer without DSH offers: start it, or install it first.
+  /// What a host without DSH offers: start/install on a computer, or open external agents on SSH.
   ChatIdleAction _noDshAction(HostRef host) {
     final l10n = context.l10n;
     final link = ref.read(hostLinkProvider(host));
-    final install = link is ComputerLink && !link.dshInstalled;
+    if (link is ComputerLink) {
+      final install = !link.dshInstalled;
+      return ChatIdleAction(
+        message: install ? l10n.computerNoDshTitle : l10n.computerDshIdleTitle,
+        label: install ? l10n.computerInstallDsh : l10n.computerStartDsh,
+        onTap: () async {
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          try {
+            await link.useDsh(install: install);
+          } catch (e) {
+            messenger?.showSnackBar(SnackBar(content: Text(l10n.computerDshFailed('$e'))));
+          }
+        },
+      );
+    }
     return ChatIdleAction(
-      message: install ? l10n.computerNoDshTitle : l10n.computerDshIdleTitle,
-      label: install ? l10n.computerInstallDsh : l10n.computerStartDsh,
-      onTap: () async {
-        final messenger = ScaffoldMessenger.maybeOf(context);
-        try {
-          await (link as ComputerLink).useDsh(install: install);
-        } catch (e) {
-          messenger?.showSnackBar(SnackBar(content: Text(l10n.computerDshFailed('$e'))));
-        }
-      },
+      message: l10n.remoteAgentsOnlyConnected,
+      label: l10n.agentBackendGroup,
+      onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AgentsPage()))),
     );
   }
 
@@ -2470,6 +2552,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                           voice: _voice,
                           onKeyEvent: _composerKey,
                           onContentInserted: connected ? _pasteContent : null,
+                          onDesktopPaste: isDesktop && connected ? _pasteDesktop : null,
+                          hasDesktopClipboardAttachment:
+                              isDesktop && connected ? () => ref.read(desktopClipboardProvider).hasAttachment() : null,
                           onStop: _stop,
                           hasAttachments: _drafts.isNotEmpty,
                           leading: TextFieldTapRegion(
@@ -2516,7 +2601,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         ),
       ),
     );
-    return UiTrace(scope: 'chat', child: screen);
+    final droppable = DesktopDropOverlay(
+      enabled: connected && !readOnly,
+      imagesOnly: !canStageFiles(ref.read(activeConnectionProvider).value, host),
+      onDrop: (paths) => unawaited(_dropFiles(paths)),
+      child: screen,
+    );
+    return UiTrace(scope: 'chat', child: droppable);
   }
 
   /// What sits on the composer's top-left edge: 「自动允许中 ×」 while this

@@ -6,6 +6,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
+import 'app_localizations_es.dart';
+import 'app_localizations_ja.dart';
+import 'app_localizations_ko.dart';
+import 'app_localizations_ru.dart';
 import 'app_localizations_zh.dart';
 
 // ignore_for_file: type=lint
@@ -90,7 +94,14 @@ abstract class L10n {
   ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('zh')];
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('es'),
+    Locale('ja'),
+    Locale('ko'),
+    Locale('ru'),
+    Locale('zh'),
+  ];
 
   /// No description provided for @a11yRestoreTitle.
   ///
@@ -2543,7 +2554,7 @@ abstract class L10n {
   /// No description provided for @activityTraceEngineRestarted.
   ///
   /// In zh, this message translates to:
-  /// **'引擎重启，已中断'**
+  /// **'本轮已中断'**
   String get activityTraceEngineRestarted;
 
   /// No description provided for @activityTraceBlocked.
@@ -4219,6 +4230,834 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'这次没能登录'**
   String get agentLoginFailed;
+
+  /// No description provided for @agentBackendChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检测…'**
+  String get agentBackendChecking;
+
+  /// No description provided for @agentBackendBroken.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测异常'**
+  String get agentBackendBroken;
+
+  /// No description provided for @agentBackendNeedsComponent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已找到 CLI · 需装组件'**
+  String get agentBackendNeedsComponent;
+
+  /// No description provided for @agentScanRescan.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新扫描'**
+  String get agentScanRescan;
+
+  /// No description provided for @agentScanRescanning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在扫描…'**
+  String get agentScanRescanning;
+
+  /// No description provided for @agentScanCliGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'CLI 与路径'**
+  String get agentScanCliGroup;
+
+  /// No description provided for @agentScanExecutablePath.
+  ///
+  /// In zh, this message translates to:
+  /// **'程序路径'**
+  String get agentScanExecutablePath;
+
+  /// No description provided for @agentScanSourceOverride.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义路径'**
+  String get agentScanSourceOverride;
+
+  /// No description provided for @agentScanSourceEnv.
+  ///
+  /// In zh, this message translates to:
+  /// **'环境变量'**
+  String get agentScanSourceEnv;
+
+  /// No description provided for @agentScanSourceNative.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方安装'**
+  String get agentScanSourceNative;
+
+  /// No description provided for @agentScanOffPathTag.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在 PATH 中'**
+  String get agentScanOffPathTag;
+
+  /// No description provided for @agentScanOffPathHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个 CLI 在本机常见工具目录中找到，但不在当前终端的 PATH 中。DSH Go 可以直接调用它。'**
+  String get agentScanOffPathHint;
+
+  /// No description provided for @agentScanNeedsComponentHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'已检测到本机 {name} CLI，补装运行组件后即可在 DSH Go 中使用。'**
+  String agentScanNeedsComponentHint(String name);
+
+  /// No description provided for @agentScanInstallComponent.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装运行组件'**
+  String get agentScanInstallComponent;
+
+  /// No description provided for @agentScanBrokenFallback.
+  ///
+  /// In zh, this message translates to:
+  /// **'找到了程序，但检查版本或启动时出错。可以重试扫描，或在下方指定正确的可执行路径。'**
+  String get agentScanBrokenFallback;
+
+  /// No description provided for @agentScanCustomPath.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义 CLI 路径'**
+  String get agentScanCustomPath;
+
+  /// No description provided for @agentScanAutoDetect.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动检测'**
+  String get agentScanAutoDetect;
+
+  /// No description provided for @agentScanCustomPathHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'填入可执行文件的完整路径，留空将恢复自动检测。'**
+  String get agentScanCustomPathHint;
+
+  /// No description provided for @agentScanBrowseFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择文件'**
+  String get agentScanBrowseFile;
+
+  /// No description provided for @agentScanSaveAndCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存并检测'**
+  String get agentScanSaveAndCheck;
+
+  /// No description provided for @agentScanResetAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复自动检测'**
+  String get agentScanResetAuto;
+
+  /// No description provided for @agentScanPathSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新 CLI 路径'**
+  String get agentScanPathSaved;
+
+  /// No description provided for @agentScanPathReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'已恢复自动检测'**
+  String get agentScanPathReset;
+
+  /// No description provided for @agentScanManualConfig.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动配置引擎路径'**
+  String get agentScanManualConfig;
+
+  /// No description provided for @agentScanManualConfigHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'为 Claude、Codex 等指定主机上的可执行文件路径'**
+  String get agentScanManualConfigHint;
+
+  /// No description provided for @agentWslTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'WSL 环境'**
+  String get agentWslTitle;
+
+  /// No description provided for @agentWslScanToggle.
+  ///
+  /// In zh, this message translates to:
+  /// **'扫描 WSL 中的 CLI'**
+  String get agentWslScanToggle;
+
+  /// No description provided for @agentWslNoAutoWake.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅扫描正在运行的发行版；休眠中的发行版显示上次快照，不会自动唤醒。'**
+  String get agentWslNoAutoWake;
+
+  /// No description provided for @agentWslRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行中'**
+  String get agentWslRunning;
+
+  /// No description provided for @agentWslAsleep.
+  ///
+  /// In zh, this message translates to:
+  /// **'休眠中 · 快照'**
+  String get agentWslAsleep;
+
+  /// No description provided for @agentWslNoClis.
+  ///
+  /// In zh, this message translates to:
+  /// **'未发现 Agent CLI'**
+  String get agentWslNoClis;
+
+  /// No description provided for @agentWslNoDistros.
+  ///
+  /// In zh, this message translates to:
+  /// **'未检测到可扫描的 WSL 发行版'**
+  String get agentWslNoDistros;
+
+  /// No description provided for @agentWslFoundIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'WSL 中已安装'**
+  String get agentWslFoundIn;
+
+  /// No description provided for @agentWslToggleFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换失败：{detail}'**
+  String agentWslToggleFailed(String detail);
+
+  /// No description provided for @agentStartupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认启动项'**
+  String get agentStartupTitle;
+
+  /// No description provided for @agentStartupSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开应用时直接进入的引擎'**
+  String get agentStartupSubtitle;
+
+  /// No description provided for @agentStartupNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'按主机单独保存；临时切换聊天或打开历史会话不会覆盖此设置。'**
+  String get agentStartupNote;
+
+  /// No description provided for @agentStartupLastUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随上次'**
+  String get agentStartupLastUsed;
+
+  /// No description provided for @agentStartupLastUsedSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动时回到上次使用的引擎'**
+  String get agentStartupLastUsedSubtitle;
+
+  /// No description provided for @agentStartupUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前未检测到，可保留或重新选择'**
+  String get agentStartupUnavailable;
+
+  /// No description provided for @channelOfficial.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方登录'**
+  String get channelOfficial;
+
+  /// No description provided for @channelOfficialTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方登录（OAuth）'**
+  String get channelOfficialTitle;
+
+  /// No description provided for @channelOfficialHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用 Agent 自家的账号或订阅'**
+  String get channelOfficialHint;
+
+  /// No description provided for @channelOfficialGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方登录'**
+  String get channelOfficialGroup;
+
+  /// No description provided for @channelCustomGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义与第三方渠道'**
+  String get channelCustomGroup;
+
+  /// No description provided for @channelOauthSignedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已登录'**
+  String get channelOauthSignedIn;
+
+  /// No description provided for @channelOauthMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'未登录'**
+  String get channelOauthMissing;
+
+  /// No description provided for @channelOauthUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'状态未知'**
+  String get channelOauthUnknown;
+
+  /// No description provided for @channelInUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用中'**
+  String get channelInUse;
+
+  /// No description provided for @channelTransportGateway.
+  ///
+  /// In zh, this message translates to:
+  /// **'网关'**
+  String get channelTransportGateway;
+
+  /// No description provided for @channelTransportGatewayLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地网关（推荐）'**
+  String get channelTransportGatewayLong;
+
+  /// No description provided for @channelTransportDirect.
+  ///
+  /// In zh, this message translates to:
+  /// **'直连'**
+  String get channelTransportDirect;
+
+  /// No description provided for @channelTransportGatewayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'经主机本地网关转发：能跨协议互转、切换不用重启、可设故障转移'**
+  String get channelTransportGatewayHint;
+
+  /// No description provided for @channelTransportDirectHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'把地址和 Key 直接写进 Agent 配置；只给协议对得上的 Agent 用，切换要重启会话'**
+  String get channelTransportDirectHint;
+
+  /// No description provided for @channelTranslated.
+  ///
+  /// In zh, this message translates to:
+  /// **'协议转译'**
+  String get channelTranslated;
+
+  /// No description provided for @channelTranslatedNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'经本地网关转译'**
+  String get channelTranslatedNote;
+
+  /// No description provided for @channelActions.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多操作'**
+  String get channelActions;
+
+  /// No description provided for @channelEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑'**
+  String get channelEdit;
+
+  /// No description provided for @channelProbe.
+  ///
+  /// In zh, this message translates to:
+  /// **'测速'**
+  String get channelProbe;
+
+  /// No description provided for @channelProbeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'看看现在能不能连上、要多久'**
+  String get channelProbeHint;
+
+  /// No description provided for @channelProbeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试连接'**
+  String get channelProbeTitle;
+
+  /// No description provided for @channelProbeRun.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试'**
+  String get channelProbeRun;
+
+  /// No description provided for @channelProbeIdle.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存前先试一下能不能连上'**
+  String get channelProbeIdle;
+
+  /// No description provided for @channelProbing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在连接…'**
+  String get channelProbing;
+
+  /// No description provided for @channelProbeOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接正常'**
+  String get channelProbeOk;
+
+  /// No description provided for @channelProbeChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话探活'**
+  String get channelProbeChat;
+
+  /// No description provided for @channelProbeModels.
+  ///
+  /// In zh, this message translates to:
+  /// **'/models 返回 {count} 个模型'**
+  String channelProbeModels(int count);
+
+  /// No description provided for @channelProbeFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'连不上'**
+  String get channelProbeFailed;
+
+  /// No description provided for @channelAddForAgent.
+  ///
+  /// In zh, this message translates to:
+  /// **'填一个服务商或中转站的 Key，给 {agent} 换条路'**
+  String channelAddForAgent(String agent);
+
+  /// No description provided for @channelAgentNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'走网关的渠道切换后下条消息就生效；直连或从官方登录切过来，正在进行的会话要重启才换。'**
+  String get channelAgentNote;
+
+  /// No description provided for @channelAgentSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方登录和下面的渠道，点一下就切换'**
+  String get channelAgentSubtitle;
+
+  /// No description provided for @channelAllView.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部渠道'**
+  String get channelAllView;
+
+  /// No description provided for @channelAccountsNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方登录是各家自己的，不能共用；点一下 Agent 看它的全部选择。'**
+  String get channelAccountsNote;
+
+  /// No description provided for @channelProtocolCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 种协议'**
+  String channelProtocolCount(int count);
+
+  /// No description provided for @channelGateway.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地网关'**
+  String get channelGateway;
+
+  /// No description provided for @channelGatewayOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'没在运行 · 有 Agent 走网关渠道时自动启动'**
+  String get channelGatewayOff;
+
+  /// No description provided for @channelGatewayRoutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 条路由'**
+  String channelGatewayRoutes(int count);
+
+  /// No description provided for @channelGatewayTranslated.
+  ///
+  /// In zh, this message translates to:
+  /// **'跨协议 {count}'**
+  String channelGatewayTranslated(int count);
+
+  /// No description provided for @channelGatewayFailovers.
+  ///
+  /// In zh, this message translates to:
+  /// **'故障转移 {count} 次'**
+  String channelGatewayFailovers(int count);
+
+  /// No description provided for @channelGatewayRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 次请求'**
+  String channelGatewayRequests(int count);
+
+  /// No description provided for @channelGatewayIdle.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有 Agent 经过网关'**
+  String get channelGatewayIdle;
+
+  /// No description provided for @channelSwitchedHot.
+  ///
+  /// In zh, this message translates to:
+  /// **'已切到 {name}，下条消息生效'**
+  String channelSwitchedHot(String name);
+
+  /// No description provided for @channelSwitchedNewChats.
+  ///
+  /// In zh, this message translates to:
+  /// **'已切到 {name}，新对话生效'**
+  String channelSwitchedNewChats(String name);
+
+  /// No description provided for @channelRestartTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在进行的会话还走旧的路'**
+  String get channelRestartTitle;
+
+  /// No description provided for @channelRestartBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'{agent} 有会话正在运行。现在重启，它们会改走「{name}」，对话记录和工作目录都保留；也可以只让新对话生效。'**
+  String channelRestartBody(String agent, String name);
+
+  /// No description provided for @channelRestartLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅新对话生效'**
+  String get channelRestartLater;
+
+  /// No description provided for @channelRestartNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即重启当前会话'**
+  String get channelRestartNow;
+
+  /// No description provided for @channelRestarted.
+  ///
+  /// In zh, this message translates to:
+  /// **'会话已重启，改走 {name}'**
+  String channelRestarted(String name);
+
+  /// No description provided for @channelSavedRestartHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'渠道已保存；正在进行的会话重启后改走它'**
+  String get channelSavedRestartHint;
+
+  /// No description provided for @channelSheetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换渠道'**
+  String get channelSheetTitle;
+
+  /// No description provided for @channelSheetTitleOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'{agent} 走哪条路'**
+  String channelSheetTitleOf(String agent);
+
+  /// No description provided for @channelManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理与新增渠道'**
+  String get channelManage;
+
+  /// No description provided for @channelCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前渠道'**
+  String get channelCurrent;
+
+  /// No description provided for @channelCurrentLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前渠道：{label}，点按切换'**
+  String channelCurrentLabel(String label);
+
+  /// No description provided for @channelSlashLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换渠道'**
+  String get channelSlashLabel;
+
+  /// No description provided for @channelSlashHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在官方登录和自定义渠道之间切换'**
+  String get channelSlashHint;
+
+  /// No description provided for @channelSignInRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义渠道 / API Key'**
+  String get channelSignInRow;
+
+  /// No description provided for @channelSignInRowHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'第三方中转、聚合站或自己的 Key，和官方登录随时切换'**
+  String get channelSignInRowHint;
+
+  /// No description provided for @channelPreset.
+  ///
+  /// In zh, this message translates to:
+  /// **'快捷预设'**
+  String get channelPreset;
+
+  /// No description provided for @channelPresetHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点一下填好地址和模型，所有内容都还能改'**
+  String get channelPresetHint;
+
+  /// No description provided for @channelNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'备注（可选）'**
+  String get channelNote;
+
+  /// No description provided for @channelNoteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：公司账号、按量计费'**
+  String get channelNoteHint;
+
+  /// No description provided for @channelEndpoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'接口地址'**
+  String get channelEndpoints;
+
+  /// No description provided for @channelEndpointOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'{protocol} 地址'**
+  String channelEndpointOf(String protocol);
+
+  /// No description provided for @channelEndpointAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加其他协议地址'**
+  String get channelEndpointAdd;
+
+  /// No description provided for @channelEndpointAddHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'聚合中转站可以同时填几种协议，同一把 Key 给多个 Agent 复用'**
+  String get channelEndpointAddHint;
+
+  /// No description provided for @channelModelsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点「拉取模型」从服务商获取，或在下面手动添加'**
+  String get channelModelsHint;
+
+  /// No description provided for @channelModelsFetch.
+  ///
+  /// In zh, this message translates to:
+  /// **'拉取模型'**
+  String get channelModelsFetch;
+
+  /// No description provided for @channelModelsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有模型'**
+  String get channelModelsEmpty;
+
+  /// No description provided for @channelModelTypeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动添加模型名，回车添加'**
+  String get channelModelTypeHint;
+
+  /// No description provided for @channelModelAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加模型'**
+  String get channelModelAdd;
+
+  /// No description provided for @channelModelsMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少要一个模型：拉取或手动添加'**
+  String get channelModelsMissing;
+
+  /// No description provided for @channelNeedsAddressAndKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'先填好地址和 Key'**
+  String get channelNeedsAddressAndKey;
+
+  /// No description provided for @channelAdvanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'高级配置'**
+  String get channelAdvanced;
+
+  /// No description provided for @channelAdvancedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'接入方式、分档模型、鉴权头、故障转移、请求头'**
+  String get channelAdvancedHint;
+
+  /// No description provided for @channelTransport.
+  ///
+  /// In zh, this message translates to:
+  /// **'接入方式'**
+  String get channelTransport;
+
+  /// No description provided for @channelSlots.
+  ///
+  /// In zh, this message translates to:
+  /// **'分档模型（Claude Code）'**
+  String get channelSlots;
+
+  /// No description provided for @channelSlotsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Claude Code 按档位要模型时各用哪个；留空用默认模型'**
+  String get channelSlotsHint;
+
+  /// No description provided for @channelSlotSubagent.
+  ///
+  /// In zh, this message translates to:
+  /// **'子代理'**
+  String get channelSlotSubagent;
+
+  /// No description provided for @channelSlotFast.
+  ///
+  /// In zh, this message translates to:
+  /// **'快速'**
+  String get channelSlotFast;
+
+  /// No description provided for @channelOauthFromFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录凭据在本机配置文件里'**
+  String get channelOauthFromFile;
+
+  /// No description provided for @channelOauthFromEnv.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录令牌来自环境变量'**
+  String get channelOauthFromEnv;
+
+  /// No description provided for @channelOauthFromKeychain.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录凭据在系统钥匙串里'**
+  String get channelOauthFromKeychain;
+
+  /// No description provided for @channelOauthFromCli.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录状态由 CLI 报告'**
+  String get channelOauthFromCli;
+
+  /// No description provided for @channelKeyLost.
+  ///
+  /// In zh, this message translates to:
+  /// **'主机上找不到这条渠道的 Key，请重新填写'**
+  String get channelKeyLost;
+
+  /// No description provided for @channelKeyLostShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺少 API Key'**
+  String get channelKeyLostShort;
+
+  /// No description provided for @channelAuthHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'鉴权头'**
+  String get channelAuthHeader;
+
+  /// No description provided for @channelAuthAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动'**
+  String get channelAuthAuto;
+
+  /// No description provided for @channelFallback.
+  ///
+  /// In zh, this message translates to:
+  /// **'故障转移备选'**
+  String get channelFallback;
+
+  /// No description provided for @channelFallbackHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'这条连不上时网关依次改用它们，最多 {count} 条'**
+  String channelFallbackHint(int count);
+
+  /// No description provided for @channelHeaders.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义请求头'**
+  String get channelHeaders;
+
+  /// No description provided for @channelHeadersHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'随每个请求发给服务商'**
+  String get channelHeadersHint;
+
+  /// No description provided for @channelExtraEnv.
+  ///
+  /// In zh, this message translates to:
+  /// **'附加环境变量'**
+  String get channelExtraEnv;
+
+  /// No description provided for @channelExtraEnvHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动自定义 ACP 或 CLI Agent 时额外带上'**
+  String get channelExtraEnvHint;
+
+  /// No description provided for @channelPairAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加'**
+  String get channelPairAdd;
+
+  /// No description provided for @channelPairValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'值'**
+  String get channelPairValue;
+
+  /// No description provided for @channelUsers.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用到哪些 Agent'**
+  String get channelUsers;
+
+  /// No description provided for @channelUsersNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'开着的 Agent 新对话走这条渠道；走网关时协议不同的 Agent 也能用。'**
+  String get channelUsersNote;
 
   /// No description provided for @agentSendSteer.
   ///
@@ -12137,7 +12976,7 @@ abstract class L10n {
   /// No description provided for @chatTurnEngineRestarted.
   ///
   /// In zh, this message translates to:
-  /// **'引擎重启过，本轮已中断'**
+  /// **'本轮已中断，或仍在其他引擎进程中运行'**
   String get chatTurnEngineRestarted;
 
   /// No description provided for @chatSignInAgain.
@@ -19686,6 +20525,198 @@ abstract class L10n {
   /// **'声音'**
   String get desktopSoundsSection;
 
+  /// No description provided for @desktopKeyPasteAttachment.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴图片或文件'**
+  String get desktopKeyPasteAttachment;
+
+  /// No description provided for @desktopDropTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'松手添加附件'**
+  String get desktopDropTitle;
+
+  /// No description provided for @desktopDropTitleCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'松手添加 {count} 个附件'**
+  String desktopDropTitleCount(int count);
+
+  /// No description provided for @desktopDropHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持图片和常见文件'**
+  String get desktopDropHint;
+
+  /// No description provided for @desktopDropImagesOnlyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前仅支持图片'**
+  String get desktopDropImagesOnlyHint;
+
+  /// No description provided for @desktopFoldersNotSupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂不支持直接附加文件夹'**
+  String get desktopFoldersNotSupported;
+
+  /// No description provided for @desktopStepPrefs.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏好'**
+  String get desktopStepPrefs;
+
+  /// No description provided for @desktopBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一步'**
+  String get desktopBack;
+
+  /// No description provided for @desktopAutoStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'开机自动启动'**
+  String get desktopAutoStart;
+
+  /// No description provided for @desktopAutoStartHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录 Windows 时自动启动并最小化到系统托盘，保持本机主机随时在线'**
+  String get desktopAutoStartHint;
+
+  /// No description provided for @desktopReopenWizard.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新打开安装向导'**
+  String get desktopReopenWizard;
+
+  /// No description provided for @desktopReopenWizardHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'再次检查本机 Agent、桌面偏好、手机配对与防火墙设置'**
+  String get desktopReopenWizardHint;
+
+  /// No description provided for @desktopPrefsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'按你的习惯配置桌面端'**
+  String get desktopPrefsTitle;
+
+  /// No description provided for @desktopPrefsText.
+  ///
+  /// In zh, this message translates to:
+  /// **'现在就能即时预览外观与后台习惯，之后随时可在设置里调整。'**
+  String get desktopPrefsText;
+
+  /// No description provided for @desktopPrefsAutoUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动检查桌面端更新'**
+  String get desktopPrefsAutoUpdate;
+
+  /// No description provided for @desktopPrefsAutoUpdateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天静默检查新版本，支持应用内一键下载并无感覆盖升级'**
+  String get desktopPrefsAutoUpdateHint;
+
+  /// No description provided for @desktopScanSummaryReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个已就绪'**
+  String desktopScanSummaryReady(int count);
+
+  /// No description provided for @desktopScanSummaryInstallable.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个可一键安装'**
+  String desktopScanSummaryInstallable(int count);
+
+  /// No description provided for @desktopScanSummarySignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个待登录'**
+  String desktopScanSummarySignIn(int count);
+
+  /// No description provided for @desktopPhoneStepsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'三步完成配对'**
+  String get desktopPhoneStepsTitle;
+
+  /// No description provided for @desktopPhoneStep1.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开手机端 DSH Go，进入「设备」页'**
+  String get desktopPhoneStep1;
+
+  /// No description provided for @desktopPhoneStep2.
+  ///
+  /// In zh, this message translates to:
+  /// **'点右上角扫码，对准左侧二维码'**
+  String get desktopPhoneStep2;
+
+  /// No description provided for @desktopPhoneStep3.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一局域网直连，外出自动切换加密中继'**
+  String get desktopPhoneStep3;
+
+  /// No description provided for @desktopFirewallAllowed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已放行局域网入站连接'**
+  String get desktopFirewallAllowed;
+
+  /// No description provided for @desktopReadyCardAgents.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机 Agent'**
+  String get desktopReadyCardAgents;
+
+  /// No description provided for @desktopReadyCardAgentsNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'随时可在 Agent 页一键安装'**
+  String get desktopReadyCardAgentsNone;
+
+  /// No description provided for @desktopReadyCardDesktop.
+  ///
+  /// In zh, this message translates to:
+  /// **'桌面偏好'**
+  String get desktopReadyCardDesktop;
+
+  /// No description provided for @desktopReadyCardPhone.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机配对'**
+  String get desktopReadyCardPhone;
+
+  /// No description provided for @desktopReadyCardPhoneLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍后可在设备页扫码'**
+  String get desktopReadyCardPhoneLater;
+
+  /// No description provided for @desktopUpdateAvailablePill.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新版本 {version}'**
+  String desktopUpdateAvailablePill(String version);
+
+  /// No description provided for @desktopUpdateReadyPill.
+  ///
+  /// In zh, this message translates to:
+  /// **'新版本 {version} 已就绪'**
+  String desktopUpdateReadyPill(String version);
+
+  /// No description provided for @desktopWindowTrayHardwareRender.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复硬件渲染并重启'**
+  String get desktopWindowTrayHardwareRender;
+
   /// No description provided for @desktopWindowTrayOpen.
   ///
   /// In zh, this message translates to:
@@ -19704,11 +20735,23 @@ abstract class L10n {
   /// **'退出'**
   String get desktopWindowTrayQuit;
 
+  /// No description provided for @desktopWindowTraySoftwareRender.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用软件渲染重启'**
+  String get desktopWindowTraySoftwareRender;
+
   /// No description provided for @desktopWindowTrayTip.
   ///
   /// In zh, this message translates to:
   /// **'DSH Go'**
   String get desktopWindowTrayTip;
+
+  /// No description provided for @desktopWindowTrayCheckUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新'**
+  String get desktopWindowTrayCheckUpdate;
 
   /// No description provided for @automaticDiagnosticsRecover.
   ///
@@ -26616,6 +27659,132 @@ abstract class L10n {
   /// **'原会话未恢复，已在新会话继续'**
   String get hiveMsgSessionReset;
 
+  /// No description provided for @roomSeatActions.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理成员 {name}'**
+  String roomSeatActions(String name);
+
+  /// No description provided for @roomManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理群'**
+  String get roomManage;
+
+  /// No description provided for @roomSeatRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'改名'**
+  String get roomSeatRename;
+
+  /// No description provided for @roomSeatRenameTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重命名 {name}'**
+  String roomSeatRenameTitle(String name);
+
+  /// No description provided for @roomSeatRenameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入新昵称'**
+  String get roomSeatRenameHint;
+
+  /// No description provided for @roomSeatRenameCaption.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空可恢复默认名称；不含空格便于 @提及'**
+  String get roomSeatRenameCaption;
+
+  /// No description provided for @roomSeatRebind.
+  ///
+  /// In zh, this message translates to:
+  /// **'重绑新会话'**
+  String get roomSeatRebind;
+
+  /// No description provided for @roomSeatRebindAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除旧会话绑定，下次发言时开新会话接着做'**
+  String get roomSeatRebindAbout;
+
+  /// No description provided for @roomSeatRebindAgent.
+  ///
+  /// In zh, this message translates to:
+  /// **'更换为其他 Agent'**
+  String get roomSeatRebindAgent;
+
+  /// No description provided for @roomSeatRebindAgentAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留席位与历史记录，换另一个在线 Agent 接手'**
+  String get roomSeatRebindAgentAbout;
+
+  /// No description provided for @roomSeatRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移出群聊'**
+  String get roomSeatRemove;
+
+  /// No description provided for @roomSeatRemoveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'移出 {name}？'**
+  String roomSeatRemoveTitle(String name);
+
+  /// No description provided for @roomSeatRemoveBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'它正在处理的任务会放回看板给其他成员；之前的群内发言记录与它的独立对话都会保留。'**
+  String get roomSeatRemoveBody;
+
+  /// No description provided for @roomSeatRemoveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'移出'**
+  String get roomSeatRemoveConfirm;
+
+  /// No description provided for @roomDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除群'**
+  String get roomDelete;
+
+  /// No description provided for @roomDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除群「{title}」？'**
+  String roomDeleteTitle(String title);
+
+  /// No description provided for @roomDeleteBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'会停止群内正在进行的工作，并删除这个群的讨论记录、任务看板和群内附件；各 Agent 各自的独立对话与工作区文件都会保留。删除后无法恢复。'**
+  String get roomDeleteBody;
+
+  /// No description provided for @roomDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除群'**
+  String get roomDeleteConfirm;
+
+  /// No description provided for @hivePairSshNode.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对为电脑节点'**
+  String get hivePairSshNode;
+
+  /// No description provided for @hivePairSshNodeAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'直接配对该主机上的 Agent 服务，无须经过 SSH 也能跨设备互通'**
+  String get hivePairSshNodeAbout;
+
+  /// No description provided for @hivePairSshNodeDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已配对 {name}'**
+  String hivePairSshNodeDone(String name);
+
   /// No description provided for @hostDetailsConnectionType.
   ///
   /// In zh, this message translates to:
@@ -29939,6 +31108,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'English'**
   String get localeEn;
+
+  /// No description provided for @localeJa.
+  ///
+  /// In zh, this message translates to:
+  /// **'日本語'**
+  String get localeJa;
+
+  /// No description provided for @localeRu.
+  ///
+  /// In zh, this message translates to:
+  /// **'Русский'**
+  String get localeRu;
+
+  /// No description provided for @localeEs.
+  ///
+  /// In zh, this message translates to:
+  /// **'Español'**
+  String get localeEs;
+
+  /// No description provided for @localeKo.
+  ///
+  /// In zh, this message translates to:
+  /// **'한국어'**
+  String get localeKo;
 
   /// No description provided for @localEnvChooseTitle.
   ///
@@ -41802,6 +42995,12 @@ abstract class L10n {
   /// **'只连接'**
   String get remoteAttachOnly;
 
+  /// No description provided for @remoteAgentsOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅 Agent'**
+  String get remoteAgentsOnly;
+
   /// No description provided for @remoteManagedHelp.
   ///
   /// In zh, this message translates to:
@@ -41813,6 +43012,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'仅转发到远端 127.0.0.1 指定端口，不启停或重启 DSH。'**
   String get remoteAttachOnlyHelp;
+
+  /// No description provided for @remoteAgentsOnlyHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳过 DSH，仅连接远端 Agent 主机（Antigravity、Codex、Claude、蜂群等），需要 Node 22+。'**
+  String get remoteAgentsOnlyHelp;
+
+  /// No description provided for @remoteAgentsOnlyConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已连接 SSH（仅 Agent）'**
+  String get remoteAgentsOnlyConnected;
 
   /// No description provided for @remoteDshPort.
   ///
@@ -43661,6 +44872,30 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'私钥'**
   String get remotePrivateKey;
+
+  /// No description provided for @remotePrivateKeySavedKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存私钥（留空保持不变）'**
+  String get remotePrivateKeySavedKeep;
+
+  /// No description provided for @remotePasswordSavedKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存密码（留空保持不变）'**
+  String get remotePasswordSavedKeep;
+
+  /// No description provided for @remotePassphraseSavedKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存私钥密码（留空保持不变）'**
+  String get remotePassphraseSavedKeep;
+
+  /// No description provided for @remoteAttachTokenSavedKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存登录令牌（留空保持不变）'**
+  String get remoteAttachTokenSavedKeep;
 
   /// No description provided for @remoteShow.
   ///
@@ -46505,6 +47740,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'Agent,Claude,Codex,Antigravity,agy,外部 Agent,登录 Agent,权限模式,跳过权限'**
   String get searchKwAgents;
+
+  /// No description provided for @searchKwAgentChannels.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义渠道,第三方渠道,第三方中转,中转站,聚合站,API Key,官方登录,OAuth,本地网关,切换渠道'**
+  String get searchKwAgentChannels;
 
   /// No description provided for @selfUpdateTransport.
   ///
@@ -50853,7 +52094,7 @@ abstract class L10n {
   /// No description provided for @stateAlertEngineRestarted.
   ///
   /// In zh, this message translates to:
-  /// **'已中断 · 引擎重启过'**
+  /// **'已中断 · 本轮未正常结束'**
   String get stateAlertEngineRestarted;
 
   /// No description provided for @stateAlertMissingKey.
@@ -60858,6 +62099,24 @@ abstract class L10n {
   /// **'正在下载 {percent}%'**
   String updateDownloadingPercent(int percent);
 
+  /// No description provided for @updateDesktopInstallRestart.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装并重启'**
+  String get updateDesktopInstallRestart;
+
+  /// No description provided for @updateDesktopInstallingNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在启动安装程序，应用将自动关闭并在更新完成后重新打开。'**
+  String get updateDesktopInstallingNote;
+
+  /// No description provided for @updateDesktopOpenInstaller.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动打开安装程序'**
+  String get updateDesktopOpenInstaller;
+
   /// No description provided for @usageStatsTitle.
   ///
   /// In zh, this message translates to:
@@ -67824,7 +69083,7 @@ class _L10nDelegate extends LocalizationsDelegate<L10n> {
   }
 
   @override
-  bool isSupported(Locale locale) => <String>['en', 'zh'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>['en', 'es', 'ja', 'ko', 'ru', 'zh'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_L10nDelegate old) => false;
@@ -67835,6 +69094,14 @@ L10n lookupL10n(Locale locale) {
   switch (locale.languageCode) {
     case 'en':
       return L10nEn();
+    case 'es':
+      return L10nEs();
+    case 'ja':
+      return L10nJa();
+    case 'ko':
+      return L10nKo();
+    case 'ru':
+      return L10nRu();
     case 'zh':
       return L10nZh();
   }

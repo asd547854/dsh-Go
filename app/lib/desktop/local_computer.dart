@@ -5,16 +5,19 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
+import '../l10n/l10n.dart' show appL10n;
 import '../remote/ssh/agent_host_package.dart';
 import '../state/agent_host_state.dart' show agentHostPackageProvider;
 import '../state/app_info.dart';
-import '../state/connection_state.dart' show thisHostPlaceProvider;
-import '../state/hosts_state.dart' show HostRef, defaultHostProvider;
+import '../state/connection_state.dart'
+    show HostConnection, thisHostAgentsConnectionProvider, thisHostPlaceProvider;
+import '../state/hosts_state.dart' show HostKind, HostRef, defaultHostProvider;
 import 'dsh_presence.dart';
 import 'this_computer.dart';
 import 'windows_firewall.dart';
@@ -71,31 +74,47 @@ class LocalHost {
   /// When set, lets [ensure] skip loading the bundled asset package once an equal or newer version is already installed.
   final String? packageId;
   final int probeAttempts;
+  ({AgentHostPlace host, String program})? _started;
+  String? _discoveredProgram;
+
+  /// The Node executable running this computer's host, if known.
+  String? get program => _started?.program ?? _discoveredProgram ?? place.bundledNode;
+
+  String _entry(AgentHostInstalled installed) =>
+      '${place.root.path}/host/versions/${installed.hash}/bin/dsh-go-agents.js';
 
   /// A running host, installed and started first when there is none, and brought up to the
   /// version this app carries (it takes over itself once no agent works).
   Future<AgentHostPlace> ensure() async {
     final (initialInstalled, running) = await (_installed(), _running()).wait;
     var installed = initialInstalled;
+    if (running == null || running.host.port != _started?.host.port || running.host.token != _started?.host.token) {
+      _started = null;
+    }
+    _discoveredProgram = running?.program;
+    final repair =
+        running == null &&
+        installed != null &&
+        (!await File(_entry(installed)).exists() || !await File('${place.root.path}/host/run.mjs').exists());
     final needsPackage =
-        installed == null || packageId == null || AgentHostPackage.isVersionNewer(packageId!, installed.id);
+        repair || installed == null || packageId == null || AgentHostPackage.isVersionNewer(packageId!, installed.id);
     String? node;
     if (needsPackage) {
       final package = await loadPackage();
       final newer =
           installed == null ||
           installed.hash != package.hash && installed.failed != package.hash && package.isNewerThan(installed.id);
-      if (newer) {
+      if (repair || newer) {
         node = await _findNode();
         await _install(node, package);
         installed =
             await _installed() ?? (throw const LocalHostException(LocalHostFailure.failed, 'nothing installed'));
       }
     }
-    if (running != null) return running;
+    if (running != null) return running.host;
     node ??= await _findNode();
     final printed = await _node(node, [
-      '${place.root.path}/host/versions/${installed.hash}/bin/dsh-go-agents.js',
+      _entry(installed),
       'start',
       '--json',
       ..._data,
@@ -105,7 +124,67 @@ class LocalHost {
     if (started == null || await _answers(started) == null) {
       throw LocalHostException(LocalHostFailure.failed, printed);
     }
+    _started = (host: started, program: node);
     return started;
+  }
+
+  /// Tells this computer's host to stop (and stops `run.mjs` retries), waiting briefly for it to exit.
+  Future<void> stop({Duration timeout = const Duration(milliseconds: 1500)}) async {
+    final deadline = DateTime.now().add(timeout);
+    if (await _installed() != null) {
+      try {
+        await File('${place.root.path}/host/stop').writeAsString('');
+      } on FileSystemException {
+        // Best-effort marker: quitting must never fail if the host directory is unavailable.
+      }
+    }
+    final hostFile = File('${place.data.path}/host.json');
+    final found = AgentHostPlace.parse(await _read(hostFile));
+    if (found == null) return;
+    final uri = Uri(scheme: 'http', host: '127.0.0.1', port: found.port);
+    Duration left() {
+      final remaining = deadline.difference(DateTime.now());
+      return remaining <= Duration.zero ? Duration.zero : remaining;
+    }
+
+    final connection = found.connection(uri);
+    var wait = false;
+    try {
+      final minRequest = timeout < const Duration(milliseconds: 300) ? timeout : const Duration(milliseconds: 300);
+      final budget = left();
+      final requestTimeout = budget < minRequest ? minRequest : budget;
+      if (requestTimeout <= Duration.zero) return;
+      final response = await connection.postJson('/dsh-go/v1/agent-host', const {'action': 'stop'}, timeout: requestTimeout);
+      wait = response.statusCode == 200 || response.statusCode == 503;
+    } on DshException {
+      return;
+    } finally {
+      // Close the stop request socket immediately so keep-alive never delays server.close().
+      connection.close();
+    }
+    if (!wait) return;
+    while (left() > Duration.zero) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final current = AgentHostPlace.parse(await _read(hostFile));
+      if (current == null || current.port != found.port || current.token != found.token) return;
+      final remaining = left();
+      if (remaining == Duration.zero) return;
+      final probe = found.connection(uri);
+      try {
+        final pingBudget = remaining < const Duration(milliseconds: 500)
+            ? remaining
+            : const Duration(milliseconds: 500);
+        await probe.agentHostPing(timeout: pingBudget);
+      } on DshTransportException {
+        return;
+      } on DshHttpException catch (error) {
+        if (error.statusCode != 503) return;
+      } on DshException {
+        return;
+      } finally {
+        probe.close();
+      }
+    }
   }
 
   List<String> get _data => place.dataRoot == null ? const [] : ['--data', place.dataRoot!.path];
@@ -114,9 +193,24 @@ class LocalHost {
       AgentHostInstalled.parse(await _read(File('${place.root.path}/host/state.json')));
 
   /// `host.json` outlives a crash: the host counts only when it answers.
-  Future<AgentHostPlace?> _running() async {
-    final found = AgentHostPlace.parse(await _read(File('${place.data.path}/host.json')));
-    return found == null ? null : await _answers(found);
+  Future<({AgentHostPlace host, String? program})?> _running() async {
+    final raw = await _read(File('${place.data.path}/host.json'));
+    final found = AgentHostPlace.parse(raw);
+    if (found == null || await _answers(found) == null) return null;
+    return (host: found, program: _parseProgram(raw));
+  }
+
+  static String? _parseProgram(String? text) {
+    if (text == null || text.isEmpty) return null;
+    try {
+      final json = jsonDecode(text);
+      if (json is Map && json['program'] is String && (json['program'] as String).isNotEmpty) {
+        return json['program'] as String;
+      }
+    } on FormatException {
+      // Ignore malformed host.json; AgentHostPlace.parse already validated the host entry.
+    }
+    return null;
   }
 
   Future<AgentHostPlace?> _answers(AgentHostPlace found) async {
@@ -149,7 +243,7 @@ class LocalHost {
   /// Unpacks [package] beside what is installed and lets it install itself. Nothing is deleted
   /// here: the host tidies its own folder.
   Future<void> _install(String node, AgentHostPackage package) async {
-    final name = 'incoming-${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
+    final name = 'incoming-${Random.secure().nextInt(1 << 32).toRadixString(16).padLeft(8, '0')}';
     final target = Directory('${place.root.path}/$name');
     for (final MapEntry(:key, :value) in package.files.entries) {
       final file = File('${target.path}/$key');
@@ -187,10 +281,13 @@ class LocalHost {
     String? old;
     for (final candidate in candidates) {
       try {
-        final result = await Process.run(candidate, ['-p', 'process.versions.node']);
-        final version = '${result.stdout}'.trim();
+        final result = await Process.run(candidate, [
+          '-p',
+          'JSON.stringify([process.versions.node, process.execPath])',
+        ], stdoutEncoding: utf8);
         if (result.exitCode != 0) continue;
-        if ((int.tryParse(version.split('.').first) ?? 0) >= 22) return candidate;
+        final [String version, String program] = jsonDecode(result.stdout as String) as List;
+        if ((int.tryParse(version.split('.').first) ?? 0) >= 22) return program;
         old = version;
       } on ProcessException {
         continue;
@@ -249,6 +346,7 @@ final localComputerRetryProvider = Provider<Duration>((ref) => const Duration(se
 class LocalComputerController extends ThisComputerController {
   int _round = 0;
   int _ups = 0;
+  Future<void>? _stopping;
   DshConnection? _connection;
   void Function()? _cancelWatch;
   AgentHostPlace? _place;
@@ -275,10 +373,26 @@ class LocalComputerController extends ThisComputerController {
   /// Where the host is, once it is up: for the link of this computer.
   Future<AgentHostPlace> place() => _place != null ? Future.value(_place) : _placed.future;
 
-  bool _current(int round) => ref.mounted && round == _round;
+  bool _current(int round) => ref.mounted && _stopping == null && round == _round;
+
+  /// Stops watching and shuts down this computer's host so quitting leaves no orphan process behind.
+  Future<void> stopForQuit() => _stopping ??= _stopForQuit();
+
+  Future<void> _stopForQuit() async {
+    _round++;
+    _cancelWatch?.call();
+    _cancelWatch = null;
+    _place = null;
+    _connection?.close();
+    _connection = null;
+    if (ref.mounted) {
+      await ref.read(localHostProvider).stop();
+    }
+  }
 
   @override
   Future<void> retry() {
+    if (_stopping != null) return Future.value();
     _cancelWatch?.call();
     _cancelWatch = null;
     state = const ThisComputer();
@@ -327,7 +441,10 @@ class LocalComputerController extends ThisComputerController {
       // The host went away or the watch ended: look for it again, which starts it when it is gone.
       if (!_current(round)) return;
       _place = null;
-      _placed = Completer<AgentHostPlace>();
+      _connection?.close();
+      _connection = null;
+      if (_placed.isCompleted) _placed = Completer<AgentHostPlace>();
+      state = const ThisComputer();
       await Future<void>.delayed(ref.read(localComputerRetryProvider));
     }
   }
@@ -335,7 +452,9 @@ class LocalComputerController extends ThisComputerController {
   Future<void> _do(String action, {String? link, String? name, String? id}) async {
     final connection = _connection ?? (throw StateError('the host is not up'));
     final gateway = await connection.gatewayDo(action, link: link, name: name, id: id);
-    if (ref.mounted) state = ThisComputer(phase: ThisComputerPhase.ready, gateway: gateway, hostEpoch: _ups);
+    if (ref.mounted && _connection == connection) {
+      state = ThisComputer(phase: ThisComputerPhase.ready, gateway: gateway, hostEpoch: _ups);
+    }
   }
 
   @override
@@ -355,7 +474,8 @@ class LocalComputerController extends ThisComputerController {
 
   @override
   Future<WindowsFirewallResult> allowFirewall() async {
-    final program = ref.read(localHostPlaceProvider).bundledNode;
+    final program = ref.read(localHostProvider).program;
+    if (program == null) return const WindowsFirewallResult.unavailable();
     final result = await ref.read(windowsFirewallProvider).allowHost(program: program);
     if (result.isAllowed && ref.mounted && _connection != null) {
       await _do('firewall');
@@ -438,4 +558,19 @@ List<Override> thisComputerOverrides() => [
     (ref) =>
         () => (ref.read(thisComputerProvider.notifier) as LocalComputerController).place(),
   ),
+  thisHostAgentsConnectionProvider.overrideWith((ref) {
+    final (phase, _) = ref.watch(thisComputerProvider.select((c) => (c.phase, c.hostEpoch)));
+    final controller = ref.read(thisComputerProvider.notifier) as LocalComputerController;
+    final connection = phase == ThisComputerPhase.ready ? controller.connection : null;
+    if (connection == null) return null;
+    // The controller owns and closes `connection`; this wrapper only carries agent-host HTTP/WS calls.
+    return HostConnection(
+      client: DshClient(connection),
+      label: ref.read(thisComputerProvider).gateway?.name ?? appL10n.desktopThisComputer,
+      kind: HostKind.computer,
+      hostId: HostRef.thisComputer.id,
+      isLocal: false,
+      hasDsh: false,
+    );
+  }),
 ];
