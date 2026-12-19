@@ -28,7 +28,10 @@ env:
   NODE_VERSION: 24.22.3
   TZ: Asia/Shanghai
   DSH_MAVEN_MIRRORS: 0 # Use official Maven/Gradle repos directly on GitHub US runners instead of Aliyun mirrors.
-  GRADLE_OPTS: -Xmx2560m -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=2
+  # Set the build JVM's heap, not just the Gradle launcher, for the bundled rootfs.
+  GRADLE_OPTS: >-
+    -Dorg.gradle.jvmargs=-Xmx4608m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false
+    -Dorg.gradle.workers.max=2 -Dorg.gradle.parallel=false -Dorg.gradle.logging.stacktrace=all
 
 jobs:
   build:
@@ -77,6 +80,8 @@ jobs:
           set -euo pipefail
           bash runtime/build-runtime.sh arm64-v8a
           python3 -I tooling/check_runtime_bundle.py arm64
+          # Only runtime/out is packaged; discard the unpacked staging tree on the runner.
+          rm -rf -- runtime/.work/arm64-v8a
 
       - name: Save the runtime download cache
         if: steps.runtime-cache.outputs.cache-hit != 'true'
@@ -163,6 +168,8 @@ jobs:
           if [ "$COEXIST" = "true" ]; then
             args+=(--run)
           fi
+          df -h .
+          trap 'df -h .' ERR
           bash tooling/build-apk.sh "${args[@]}"
           git diff --exit-code -- app/lib/l10n
 
