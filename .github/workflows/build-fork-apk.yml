@@ -13,7 +13,7 @@ on:
       build_name:
         description: 'APK versionName'
         required: false
-        default: '2.1.0-custom'
+        default: '2.1.2-custom'
         type: string
 
 permissions:
@@ -93,6 +93,20 @@ jobs:
           restore-keys: |
             pub-cache-${{ runner.os }}-${{ runner.arch }}-${{ env.FLUTTER_VERSION }}-
 
+      - name: Use committed localization sources for the fork build
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("app/pubspec.yaml")
+          content = path.read_bytes()
+          enabled = b"  generate: true\n"
+          disabled = b"  generate: false\n"
+          if content.count(enabled) != 1:
+              raise SystemExit("Expected one Flutter localization generation flag")
+          path.write_bytes(content.replace(enabled, disabled, 1))
+          PY
+
       - name: Analyze Dart and Flutter packages
         run: |
           set -euo pipefail
@@ -128,7 +142,7 @@ jobs:
 
       - name: Build arm64 release APK
         env:
-          BUILD_NAME: ${{ inputs.build_name || '2.1.0-custom' }}
+          BUILD_NAME: ${{ inputs.build_name || '2.1.2-custom' }}
           COEXIST: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.coexist) || 'true' }}
         run: |
           set -euo pipefail
